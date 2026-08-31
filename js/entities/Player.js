@@ -29,7 +29,7 @@ class Player {
             0.28
         );
 
-        this.sprite = scene.add.image(
+        this.sprite = scene.add.sprite(
             0,
             6,
             'isaac-idle'
@@ -105,7 +105,6 @@ class Player {
 
         if (!this.isAttacking) {
             this.updateMovementAnimation(
-                time,
                 isMoving,
                 isRunning
             );
@@ -117,83 +116,51 @@ class Player {
     }
 
     updateMovementAnimation(
-        time,
         isMoving,
         isRunning
     ) {
         if (!isMoving) {
-            this.sprite.setAngle(0);
+            if (this.sprite.anims.isPlaying) {
+                this.sprite.anims.stop();
+            }
 
-            this.sprite.y = 6;
+            this.sprite.setTexture(
+                'isaac-idle'
+            );
 
             this.sprite.setDisplaySize(
                 this.baseSpriteWidth,
                 this.baseSpriteHeight
             );
 
-            this.shadow.setScale(
-                1,
-                1
-            );
+            this.sprite.y = 6;
+            this.sprite.setAngle(0);
 
             return;
         }
 
-        const speedMultiplier = isRunning
-            ? 1.65
-            : 1;
-
-        const phase =
-            time *
-            0.012 *
-            speedMultiplier;
-
-        const bobAmount = isRunning
-            ? 5
-            : 3;
-
-        const swayAmount = isRunning
-            ? 3.5
-            : 2;
-
-        this.sprite.y =
-            6 +
-            (
-                Math.sin(phase * 2) *
-                bobAmount
+        if (
+            !this.sprite.anims.isPlaying ||
+            this.sprite.anims.currentAnim?.key !== 'isaac-walk'
+        ) {
+            this.sprite.play(
+                'isaac-walk',
+                true
             );
+        }
 
-        this.sprite.setAngle(
-            Math.sin(phase) *
-            swayAmount
-        );
-
-        const squash =
-            1 +
-            (
-                Math.sin(phase * 2) *
-                0.018
-            );
+        this.sprite.anims.timeScale =
+            isRunning
+                ? 1.5
+                : 1;
 
         this.sprite.setDisplaySize(
-            this.baseSpriteWidth *
-            (2 - squash),
-
-            this.baseSpriteHeight *
-            squash
+            this.baseSpriteWidth,
+            this.baseSpriteHeight
         );
 
-        const shadowScale =
-            1 -
-            (
-                Math.sin(phase * 2) *
-                0.06
-            );
-
-        this.shadow.setScale(
-            shadowScale,
-            1
-        );
+        this.sprite.y = 6;
+        this.sprite.setAngle(0);
     }
 
     attack(time) {
@@ -205,8 +172,15 @@ class Player {
         }
 
         this.lastAttackTime = time;
-
         this.isAttacking = true;
+
+        if (this.sprite.anims.isPlaying) {
+            this.sprite.anims.stop();
+        }
+
+        this.sprite.setTexture(
+            'isaac-idle'
+        );
 
         this.sprite.setAngle(
             -4 * this.facing
@@ -268,6 +242,14 @@ class Player {
 
         if (this.health <= 0) {
             this.body.setVelocity(0);
+
+            if (this.sprite.anims.isPlaying) {
+                this.sprite.anims.stop();
+            }
+
+            this.sprite.setTexture(
+                'isaac-idle'
+            );
 
             this.sprite.setTint(
                 0x666666
