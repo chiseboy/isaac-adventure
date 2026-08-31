@@ -34,6 +34,7 @@ You can also try opening `index.html` directly, but a local server is more relia
 
 ## Current prototype
 
+- Actual Isaac action-figure idle sprite
 - Scrolling neighborhood
 - Beat-'em-up movement band
 - Keyboard support

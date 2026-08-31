@@ -13,6 +13,10 @@ class GameScene extends Phaser.Scene {
         this.isPaused = false;
     }
 
+    preload() {
+        this.load.image('isaac-idle', 'assets/sprites/isaac-idle.png');
+    }
+
     create() {
         this.physics.world.setBounds(
             0,

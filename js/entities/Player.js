@@ -17,15 +17,13 @@ class Player {
         this.container = scene.add.container(x, y);
         this.container.setSize(52, 90);
 
-        this.shadow = scene.add.ellipse(0, 39, 58, 18, 0x000000, 0.25);
+        this.shadow = scene.add.ellipse(0, 40, 78, 22, 0x000000, 0.28);
 
-        this.bodyShape = scene.add.rectangle(0, 0, 42, 76, 0x2f78d0);
-        this.bodyShape.setStrokeStyle(3, 0xffffff, 0.95);
+        this.sprite = scene.add.image(0, 4, 'isaac-idle');
+        this.sprite.setOrigin(0.5, 0.88);
+        this.sprite.setDisplaySize(118, 134);
 
-        this.head = scene.add.circle(0, -43, 18, 0xf0c39b);
-        this.head.setStrokeStyle(3, 0x5d3a27, 1);
-
-        this.label = scene.add.text(0, -82, 'ISAAC', {
+        this.label = scene.add.text(0, -88, 'ISAAC', {
             fontFamily: 'Arial',
             fontSize: '16px',
             fontStyle: 'bold',
@@ -34,14 +32,9 @@ class Player {
             strokeThickness: 4
         }).setOrigin(0.5);
 
-        this.fist = scene.add.circle(25, 3, 9, 0xf0c39b);
-        this.fist.setVisible(false);
-
         this.container.add([
             this.shadow,
-            this.bodyShape,
-            this.head,
-            this.fist,
+            this.sprite,
             this.label
         ]);
 
@@ -74,9 +67,7 @@ class Player {
             this.attack(time);
         }
 
-        if (!this.isAttacking) {
-            this.fist.setVisible(false);
-        }
+        this.sprite.setFlipX(this.facing < 0);
 
         this.container.setDepth(Math.round(this.container.y));
     }
@@ -89,15 +80,14 @@ class Player {
         this.lastAttackTime = time;
         this.isAttacking = true;
 
-        this.fist.x = 31 * this.facing;
-        this.fist.setVisible(true);
-
-        this.bodyShape.setFillStyle(0x4a92e8);
+        this.sprite.setScale(
+            this.sprite.scaleX * 1.035,
+            this.sprite.scaleY * 0.985
+        );
 
         this.scene.time.delayedCall(this.attackDuration, () => {
             this.isAttacking = false;
-            this.fist.setVisible(false);
-            this.bodyShape.setFillStyle(0x2f78d0);
+            this.sprite.setDisplaySize(118, 134);
         });
 
         this.scene.tryPlayerAttack();
@@ -112,17 +102,18 @@ class Player {
 
         this.body.setVelocityX(240 * knockDirection);
 
-        this.bodyShape.setFillStyle(0xff6b6b);
+        this.sprite.setTint(0xff7777);
 
         this.scene.time.delayedCall(130, () => {
             if (this.health > 0) {
-                this.bodyShape.setFillStyle(0x2f78d0);
+                this.sprite.clearTint();
             }
         });
 
         if (this.health <= 0) {
             this.body.setVelocity(0);
-            this.bodyShape.setFillStyle(0x555555);
+            this.sprite.setTint(0x666666);
+            this.sprite.setAngle(90 * this.facing);
             this.label.setText('DOWN!');
         }
     }
