@@ -11,20 +11,27 @@ class Player {
 
         this.attackCooldown = 350;
         this.lastAttackTime = -9999;
-        this.attackDuration = 120;
         this.isAttacking = false;
+        this.jumpElapsed = null;
+        this.jumpHeight = 0;
+        this.jumpDuration = 620;
+        this.kickTimeRemaining = 0;
+        this.hasJumpKicked = false;
+        this.kickTargets = new Set();
 
         this.baseSpriteWidth = 160;
         this.baseSpriteHeight = 182;
+        this.movementDisplayScale = 1.875;
 
         this.container = scene.add.container(x, y);
         this.container.setSize(52, 90);
 
+        // Idle, walk, and punch sprites share a rendered foot baseline at y = 23.
         this.shadow = scene.add.ellipse(
             0,
-            42,
-            92,
-            25,
+            23,
+            68,
+            15,
             0x000000,
             0.28
         );
@@ -32,15 +39,24 @@ class Player {
         this.sprite = scene.add.sprite(
             0,
             6,
-            'isaac-idle'
+            'isaac-idle-matched-01'
         );
 
         this.sprite.setOrigin(0.5, 0.88);
 
         this.sprite.setDisplaySize(
-            this.baseSpriteWidth,
-            this.baseSpriteHeight
+            this.baseSpriteWidth * this.movementDisplayScale,
+            this.baseSpriteHeight * this.movementDisplayScale
         );
+
+        this.sprite.on('animationupdate', (animation, frame) => {
+            if (animation.key === 'isaac-punch' && frame.textureKey === 'isaac-punch-02') {
+                this.scene.tryPlayerAttack();
+            }
+        });
+        this.sprite.on('animationcomplete-isaac-punch', () => {
+            this.isAttacking = false;
+        });
 
         this.container.add([
             this.shadow,
@@ -64,7 +80,7 @@ class Player {
         this.body.setCollideWorldBounds(true);
     }
 
-    update(controls, time) {
+    update(controls, time, delta) {
         if (this.health <= 0) {
             this.body.setVelocity(0);
             return;
@@ -87,23 +103,35 @@ class Player {
             movement.y * speed * 0.72
         );
 
-        if (movement.x < -0.05) {
-            this.facing = -1;
+        this.updateJump(delta);
+        if (!this.isAttacking && Math.abs(movement.x) > 0.05) {
+            this.facing = Math.sign(movement.x);
         }
 
-        if (movement.x > 0.05) {
-            this.facing = 1;
+        if (controls.jumpJustPressed() && this.jumpElapsed === null && !this.isAttacking) {
+            this.jumpElapsed = 0;
+            this.hasJumpKicked = false;
+            this.sprite.anims.stop();
+            this.sprite.setTexture('isaac-jump');
         }
 
         if (controls.attackJustPressed()) {
-            this.attack(time);
+            if (this.jumpElapsed === null) {
+                this.attack(time);
+            } else {
+                this.jumpKick();
+            }
         }
 
         this.sprite.setFlipX(
             this.facing < 0
         );
 
-        if (!this.isAttacking) {
+        if (this.kickTimeRemaining > 0) {
+            this.scene.tryPlayerAttack(this.kickTargets);
+        }
+
+        if (!this.isAttacking && this.jumpElapsed === null) {
             this.updateMovementAnimation(
                 isMoving,
                 isRunning
@@ -115,48 +143,68 @@ class Player {
         );
     }
 
+    updateJump(delta) {
+        if (this.jumpElapsed === null) return;
+
+        this.jumpElapsed += delta;
+        if (this.jumpElapsed >= this.jumpDuration) {
+            this.resetJump();
+            return;
+        }
+
+        const progress = this.jumpElapsed / this.jumpDuration;
+        this.jumpHeight = 72 * 4 * progress * (1 - progress);
+        this.sprite.y = 6 - this.jumpHeight;
+        this.shadow.setScale(1 - this.jumpHeight / 240);
+        this.shadow.setAlpha(0.28 - this.jumpHeight / 480);
+
+        if (this.kickTimeRemaining > 0) {
+            this.kickTimeRemaining = Math.max(0, this.kickTimeRemaining - delta);
+            if (this.kickTimeRemaining === 0) {
+                this.isAttacking = false;
+                this.sprite.setTexture('isaac-jump');
+            }
+        }
+    }
+
+    resetJump() {
+        this.jumpElapsed = null;
+        this.jumpHeight = 0;
+        this.kickTimeRemaining = 0;
+        this.kickTargets.clear();
+        this.isAttacking = false;
+        this.sprite.y = 6;
+        this.shadow.setScale(1);
+        this.shadow.setAlpha(0.28);
+    }
+
+    jumpKick() {
+        if (this.hasJumpKicked) return;
+
+        this.hasJumpKicked = true;
+        this.isAttacking = true;
+        this.kickTimeRemaining = 175;
+        this.sprite.setTexture('isaac-jump-kick');
+    }
+
     updateMovementAnimation(
         isMoving,
         isRunning
     ) {
-        if (!isMoving) {
-            if (this.sprite.anims.isPlaying) {
-                this.sprite.anims.stop();
-            }
-
-            this.sprite.setTexture(
-                'isaac-idle'
-            );
-
-            this.sprite.setDisplaySize(
-                this.baseSpriteWidth,
-                this.baseSpriteHeight
-            );
-
-            this.sprite.y = 6;
-            this.sprite.setAngle(0);
-
-            return;
-        }
+        const animation = isMoving ? 'isaac-walk' : 'isaac-idle-breathe';
 
         if (
             !this.sprite.anims.isPlaying ||
-            this.sprite.anims.currentAnim?.key !== 'isaac-walk'
+            this.sprite.anims.currentAnim?.key !== animation
         ) {
-            this.sprite.play(
-                'isaac-walk',
-                true
-            );
+            this.sprite.play(animation);
         }
 
-        this.sprite.anims.timeScale =
-            isRunning
-                ? 1.5
-                : 1;
+        this.sprite.anims.timeScale = isMoving && isRunning ? 1.5 : 1;
 
         this.sprite.setDisplaySize(
-            this.baseSpriteWidth,
-            this.baseSpriteHeight
+            this.baseSpriteWidth * this.movementDisplayScale,
+            this.baseSpriteHeight * this.movementDisplayScale
         );
 
         this.sprite.y = 6;
@@ -165,6 +213,7 @@ class Player {
 
     attack(time) {
         if (
+            this.isAttacking ||
             time - this.lastAttackTime <
             this.attackCooldown
         ) {
@@ -174,38 +223,8 @@ class Player {
         this.lastAttackTime = time;
         this.isAttacking = true;
 
-        if (this.sprite.anims.isPlaying) {
-            this.sprite.anims.stop();
-        }
-
-        this.sprite.setTexture(
-            'isaac-idle'
-        );
-
-        this.sprite.setAngle(
-            -4 * this.facing
-        );
-
-        this.sprite.setDisplaySize(
-            this.baseSpriteWidth * 1.045,
-            this.baseSpriteHeight * 0.985
-        );
-
-        this.scene.time.delayedCall(
-            this.attackDuration,
-            () => {
-                this.isAttacking = false;
-
-                this.sprite.setAngle(0);
-
-                this.sprite.setDisplaySize(
-                    this.baseSpriteWidth,
-                    this.baseSpriteHeight
-                );
-            }
-        );
-
-        this.scene.tryPlayerAttack();
+        this.sprite.anims.timeScale = 1;
+        this.sprite.play('isaac-punch');
     }
 
     takeDamage(amount, fromX) {
@@ -241,6 +260,7 @@ class Player {
         );
 
         if (this.health <= 0) {
+            this.resetJump();
             this.body.setVelocity(0);
 
             if (this.sprite.anims.isPlaying) {
@@ -249,6 +269,10 @@ class Player {
 
             this.sprite.setTexture(
                 'isaac-idle'
+            );
+            this.sprite.setDisplaySize(
+                this.baseSpriteWidth,
+                this.baseSpriteHeight
             );
 
             this.sprite.setTint(
@@ -262,10 +286,11 @@ class Player {
     }
 
     getAttackRect() {
+        // Match the horizontal reach of each pose on the ground plane.
+        const reach = this.kickTimeRemaining > 0 ? 90 : 103;
+        const nearEdge = 22;
         const x =
-            this.container.x +
-            (this.facing * 52) -
-            30;
+            this.container.x + (this.facing > 0 ? nearEdge : -reach);
 
         const y =
             this.container.y -
@@ -274,7 +299,7 @@ class Player {
         return new Phaser.Geom.Rectangle(
             x,
             y,
-            60,
+            reach - nearEdge,
             70
         );
     }

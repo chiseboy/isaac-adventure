@@ -6,13 +6,15 @@ A browser-based side-scrolling neighborhood beat-'em-up prototype built with Pha
 
 ### Keyboard
 - WASD / Arrow Keys - Move
-- Space - Attack
+- J - Jump
+- Space - Punch on the ground or jump kick in the air
 - Shift - Run
 - P - Pause
 
 ### Gamepad
 - Left Stick / D-pad - Move
-- A / Cross - Attack
+- A / Cross - Jump
+- X / Square - Punch on the ground or jump kick in the air
 - B / Circle - Run
 - Start / Options - Pause
 

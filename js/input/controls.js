@@ -14,6 +14,7 @@ class Controls {
             arrowRight: Phaser.Input.Keyboard.KeyCodes.RIGHT,
 
             attack: Phaser.Input.Keyboard.KeyCodes.SPACE,
+            jump: Phaser.Input.Keyboard.KeyCodes.J,
             runLeft: Phaser.Input.Keyboard.KeyCodes.SHIFT,
             runRight: Phaser.Input.Keyboard.KeyCodes.SHIFT,
             pause: Phaser.Input.Keyboard.KeyCodes.P
@@ -92,8 +93,8 @@ class Controls {
 
         let gamepadAttack = false;
 
-        if (this.pad && this.pad.buttons[0]) {
-            const button = this.pad.buttons[0];
+        if (this.pad && this.pad.buttons[2]) {
+            const button = this.pad.buttons[2];
 
             if (button.pressed && !button._isaacWasPressed) {
                 gamepadAttack = true;
@@ -103,6 +104,14 @@ class Controls {
         }
 
         return keyboardAttack || gamepadAttack;
+    }
+
+    jumpJustPressed() {
+        const keyboardJump = Phaser.Input.Keyboard.JustDown(this.keys.jump);
+        const button = this.pad?.buttons[0];
+        const gamepadJump = button?.pressed && !button._isaacWasPressed;
+        if (button) button._isaacWasPressed = button.pressed;
+        return keyboardJump || gamepadJump;
     }
 
     pauseJustPressed() {

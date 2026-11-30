@@ -14,10 +14,38 @@ class GameScene extends Phaser.Scene {
     }
 
     preload() {
+        for (const type of ['punk', 'rusher']) {
+            for (const pose of ['idle', 'walk-01', 'walk-02', 'windup', 'strike', 'hurt']) {
+                const key = `${type}-${pose}`;
+                this.load.image(key, `assets/sprites/${key}.png`);
+            }
+        }
+
+        for (const pose of ['isaac-jump', 'isaac-jump-kick']) {
+            this.load.image(pose, `assets/sprites/${pose}.png`);
+        }
+
+        for (let house = 1; house <= 9; house++) {
+            this.load.image(`house-${house}`, `assets/background/house-${house}.png`);
+        }
+
         this.load.image(
             'isaac-idle',
             'assets/sprites/isaac-idle.png'
         );
+
+        for (const frame of ['01', '02', '03']) {
+            const key = `isaac-idle-matched-${frame}`;
+            this.load.image(key, `assets/sprites/${key}.png`);
+
+            const punchKey = `isaac-punch-${frame}`;
+            this.load.image(punchKey, `assets/sprites/${punchKey}.png`);
+        }
+
+        for (const pose of ['step-in', 'drive', 'retract', 'settle']) {
+            const key = `isaac-punch-${pose}`;
+            this.load.image(key, `assets/sprites/${key}.png`);
+        }
 
         this.load.image(
             'isaac-walk-01',
@@ -60,6 +88,43 @@ class GameScene extends Phaser.Scene {
 
         this.drawNeighborhood();
 
+        for (const type of ['punk', 'rusher']) {
+            this.anims.create({
+                key: `${type}-walk`,
+                frames: ['walk-01', 'idle', 'walk-02', 'idle'].map(
+                    pose => ({ key: `${type}-${pose}` })
+                ),
+                frameRate: 8,
+                repeat: -1
+            });
+        }
+
+        this.anims.create({
+            key: 'isaac-idle-breathe',
+            frames: [
+                { key: 'isaac-idle-matched-01' },
+                { key: 'isaac-idle-matched-02' },
+                { key: 'isaac-idle-matched-03' }
+            ],
+            frameRate: 3,
+            yoyo: true,
+            repeat: -1
+        });
+
+        this.anims.create({
+            key: 'isaac-punch',
+            frames: [
+                { key: 'isaac-punch-step-in', duration: 20 },
+                { key: 'isaac-punch-01', duration: 50 },
+                { key: 'isaac-punch-drive', duration: 25 },
+                { key: 'isaac-punch-02', duration: 35 },
+                { key: 'isaac-punch-retract', duration: 25 },
+                { key: 'isaac-punch-03', duration: 45 },
+                { key: 'isaac-punch-settle', duration: 20 }
+            ],
+            frameRate: 25
+        });
+
         this.anims.create({
             key: 'isaac-walk',
 
@@ -84,21 +149,8 @@ class GameScene extends Phaser.Scene {
             545
         );
 
-        this.enemies = [
-            new Enemy(
-                this,
-                980,
-                520,
-                'PUNK'
-            )
-        ];
-
-        this.physics.add.collider(
-            this.player.container,
-            this.enemies.map(
-                enemy => enemy.container
-            )
-        );
+        this.enemies = [];
+        this.nextEncounter = 0;
 
         this.createHUD();
 
@@ -124,7 +176,7 @@ class GameScene extends Phaser.Scene {
         this.add.text(
             360,
             330,
-            'Walk right and find trouble →',
+            'Walk right and clear the block →',
             {
                 fontFamily: 'Arial',
                 fontSize: '24px',
@@ -147,206 +199,162 @@ class GameScene extends Phaser.Scene {
         );
     }
 
+    spawnRival(side, y, options, extraDistance = 0) {
+        const camera = this.cameras.main;
+        const edge = side < 0 ? camera.scrollX : camera.scrollX + camera.width;
+        const x = edge + side * (110 + extraDistance);
+        const enemy = new Enemy(this, x, y, options);
+        this.enemies.push(enemy);
+        const collider = this.physics.add.collider(this.player.container, enemy.container);
+        enemy.container.once('destroy', () => {
+            if (collider.world) collider.destroy();
+        });
+    }
+
+    canEnemyAttack(attacker) {
+        return !this.enemies.some(enemy =>
+            enemy !== attacker && !enemy.isDead && enemy.attackElapsed !== null
+        );
+    }
+
+    updateEncounters() {
+        if (this.player.health <= 0 || this.enemies.some(enemy => !enemy.isDead)) return;
+
+        const { x, y } = this.player.container;
+        const lane = offset => Phaser.Math.Clamp(y + offset, this.walkTop + 20, this.walkBottom - 20);
+        switch (this.nextEncounter) {
+            case 0:
+                this.spawnRival(1, 520);
+                break;
+            case 1:
+                if (x < 1350) return;
+                this.spawnRival(-1, lane(-30), { flankSide: -1 });
+                this.spawnRival(1, lane(30), { flankSide: 1 });
+                break;
+            case 2:
+                if (x < 2250) return;
+                this.spawnRival(-1, lane(25), { flankSide: -1 });
+                this.spawnRival(1, lane(-38), { flankSide: 1 });
+                this.spawnRival(1, lane(55), { flankSide: 1 }, 150);
+                break;
+            case 3:
+                if (x < 3100) return;
+                this.spawnRival(1, 540, { type: 'rusher' });
+                break;
+            case 4:
+                this.add.text(640, 245, 'BLOCK CLEARED', {
+                    fontFamily: 'Arial',
+                    fontSize: '34px',
+                    fontStyle: 'bold',
+                    color: '#ffffff',
+                    stroke: '#243341',
+                    strokeThickness: 7
+                }).setOrigin(0.5).setScrollFactor(0).setDepth(10001);
+                break;
+            default:
+                return;
+        }
+        this.nextEncounter++;
+    }
+
     drawNeighborhood() {
-        this.add.rectangle(
-            this.worldWidth / 2,
-            180,
-            this.worldWidth,
-            360,
-            0x8ecff2
-        )
-            .setDepth(-100);
-
-        // Grass / front yards
-        this.add.rectangle(
-            this.worldWidth / 2,
-            360,
-            this.worldWidth,
-            180,
-            0x73af52
-        )
-            .setDepth(-90);
-
-        // Sidewalk
-        this.add.rectangle(
-            this.worldWidth / 2,
-            430,
-            this.worldWidth,
-            95,
-            0xc5c7c9
-        )
-            .setDepth(-80);
-
-        // Curb
-        this.add.rectangle(
-            this.worldWidth / 2,
-            478,
-            this.worldWidth,
-            9,
-            0x85888b
-        )
-            .setDepth(-79);
-
-        // Street
-        this.add.rectangle(
-            this.worldWidth / 2,
-            565,
-            this.worldWidth,
-            170,
-            0x3e4247
-        )
-            .setDepth(-78);
-
-        // Bottom sidewalk
-        this.add.rectangle(
-            this.worldWidth / 2,
-            681,
-            this.worldWidth,
-            62,
-            0xb7b9bb
-        )
-            .setDepth(-77);
-
-        // Road center markings
-        for (
-            let x = 120;
-            x < this.worldWidth;
-            x += 220
-        ) {
-            this.add.rectangle(
-                x,
-                570,
-                110,
-                7,
-                0xf1cf57
-            )
-                .setDepth(-76);
+        const skyHeight = 298;
+        const skyKey = 'neighborhood-sky';
+        if (!this.textures.exists(skyKey)) {
+            const sky = this.textures.createCanvas(skyKey, 2, skyHeight);
+            const context = sky.getContext();
+            const gradient = context.createLinearGradient(0, 0, 0, skyHeight);
+            gradient.addColorStop(0, '#8bd1f1');
+            gradient.addColorStop(1, '#bbe8f3');
+            context.fillStyle = gradient;
+            context.fillRect(0, 0, 2, skyHeight);
+            sky.refresh();
         }
+        this.add.image(0, 0, skyKey)
+            .setOrigin(0)
+            .setDisplaySize(this.worldWidth, skyHeight)
+            .setDepth(-101);
 
-        // Houses
-        const houseColors = [
-            0xf0d2a0,
-            0xc6d8ec,
-            0xe8b7aa,
-            0xd9c3ea
+        const terrain = this.add.graphics().setDepth(-100);
+        const bands = [
+            [skyHeight, 85, 0x8cc45b],
+            [383, 93, 0xdbd5c8],
+            [476, 9, 0x9c9da0],
+            [485, 163, 0x454b55],
+            [648, 8, 0x747b85],
+            [656, 64, 0xd4cec4]
         ];
-
-        for (
-            let i = 0;
-            i < 12;
-            i++
-        ) {
-            const x =
-                260 +
-                (i * 350);
-
-            const houseColor =
-                houseColors[
-                    i %
-                    houseColors.length
-                ];
-
-            this.add.rectangle(
-                x,
-                250,
-                230,
-                170,
-                houseColor
-            )
-                .setStrokeStyle(
-                    5,
-                    0x5b4a3e
-                )
-                .setDepth(-70);
-
-            this.add.triangle(
-                x,
-                125,
-                -125,
-                55,
-                0,
-                -55,
-                125,
-                55,
-                0x7d4f39
-            )
-                .setDepth(-69);
-
-            this.add.rectangle(
-                x,
-                305,
-                44,
-                86,
-                0x6f4a33
-            )
-                .setDepth(-68);
-
-            this.add.rectangle(
-                x - 72,
-                245,
-                48,
-                52,
-                0x92c8e8
-            )
-                .setStrokeStyle(
-                    4,
-                    0xffffff
-                )
-                .setDepth(-68);
-
-            this.add.rectangle(
-                x + 72,
-                245,
-                48,
-                52,
-                0x92c8e8
-            )
-                .setStrokeStyle(
-                    4,
-                    0xffffff
-                )
-                .setDepth(-68);
-
-            // Small tree
-            this.add.rectangle(
-                x + 135,
-                350,
-                16,
-                86,
-                0x6b4d2e
-            )
-                .setDepth(-67);
-
-            this.add.circle(
-                x + 135,
-                302,
-                48,
-                0x3d8a42
-            )
-                .setDepth(-66);
+        for (const [top, height, color] of bands) {
+            terrain.fillStyle(color).fillRect(0, top, this.worldWidth, height);
         }
 
-        // Foreground objects for depth
-        for (
-            let x = 650;
-            x < this.worldWidth;
-            x += 900
-        ) {
-            const bin =
-                this.add.rectangle(
-                    x,
-                    625,
-                    38,
-                    52,
-                    0x315f48
-                )
-                    .setStrokeStyle(
-                        3,
-                        0x173025
-                    );
+        const landscaping = this.add.graphics().setDepth(-85);
+        const trees = this.add.graphics().setDepth(-81);
+        const pavement = this.add.graphics().setDepth(-79);
+        const lots = [
+            { driveway: null, walk: -20 },
+            { driveway: 90, walk: 0 },
+            { driveway: 95, walk: -25, ranch: true },
+            { driveway: 96, walk: -8 },
+            { driveway: -97, walk: 20, ranch: true },
+            { driveway: 91, walk: -12, ranch: true },
+            { driveway: 99, walk: -18 },
+            { driveway: 94, walk: -24 },
+            { driveway: 103, walk: -25 }
+        ];
+        const lotWidth = 400;
+        const loopWidth = lotWidth * lots.length;
 
-            bin.setDepth(625);
+        // Repeat complete lots, including the verge at each edge of the block.
+        for (let block = 0; block < this.worldWidth; block += loopWidth) {
+            lots.forEach(({ driveway, walk, ranch }, index) => {
+                const x = block + (index + 0.5) * lotWidth;
+                if (x - lotWidth / 2 >= this.worldWidth) {
+                    return;
+                }
+
+                if (index % 3 === 0) {
+                    terrain.fillStyle(0xf4fcff, 0.8)
+                        .fillEllipse(x + 95, 76, 132, 30)
+                        .fillEllipse(x + 80, 63, 74, 42)
+                        .fillEllipse(x + 124, 71, 66, 33);
+                }
+
+                const path = x + walk;
+                landscaping.fillStyle(0xe2d8bd).fillPoints([
+                    { x: path - 9, y: 318 }, { x: path + 9, y: 318 },
+                    { x: path + 17, y: 385 }, { x: path - 17, y: 385 }
+                ], true);
+                if (driveway !== null) {
+                    const drive = x + driveway;
+                    landscaping.fillStyle(0xcfcabc).fillPoints([
+                        { x: drive - 48, y: 317 }, { x: drive + 48, y: 317 },
+                        { x: drive + 64, y: 388 }, { x: drive - 64, y: 388 }
+                    ], true);
+                }
+
+                const house = this.add.image(x, 329, `house-${index + 1}`);
+                house.setOrigin(0.5, 1).setDepth(-82);
+                house.setScale(Math.min(340 / house.width, (ranch ? 165 : 247) / house.height));
+
+                // Keep the tree at the same offset from each lot edge so the join repeats.
+                const tree = x - 192;
+                const crownY = 230 + (index % 3) * 13;
+                landscaping.fillStyle(0x76a950).fillEllipse(tree + 6, 365, 105, 22);
+                trees.fillStyle(0x8c6242).fillRoundedRect(tree - 6, crownY, 12, 132 - (index % 3) * 13, 5);
+                trees.fillStyle(0x4c9653).fillEllipse(tree + 4, crownY, 94, 98);
+                trees.fillStyle(0x72b65c).fillEllipse(tree - 14, crownY - 17, 67, 63);
+                trees.fillStyle(0x91c76b).fillEllipse(tree - 23, crownY - 27, 43, 36);
+            });
         }
+
+        for (let x = 0; x < this.worldWidth; x += 100) {
+            pavement.fillStyle(0xb6b1a8).fillRect(x, 387, 2, 88);
+        }
+        for (let x = 100; x < this.worldWidth; x += 200) {
+            pavement.fillStyle(0xf2ce67).fillRoundedRect(x - 47, 568, 94, 6, 3);
+        }
+
     }
 
     createHUD() {
@@ -475,7 +483,7 @@ class GameScene extends Phaser.Scene {
         );
     }
 
-    tryPlayerAttack() {
+    tryPlayerAttack(alreadyHit) {
         if (
             !this.player ||
             !this.player.isAttacking
@@ -494,6 +502,7 @@ class GameScene extends Phaser.Scene {
                 if (
                     !enemy ||
                     enemy.isDead ||
+                    alreadyHit?.has(enemy) ||
                     !enemy.container.active
                 ) {
                     return;
@@ -513,6 +522,11 @@ class GameScene extends Phaser.Scene {
                         enemyRect
                     )
                 ) {
+                    alreadyHit?.add(enemy);
+                    this.showPunchImpact(
+                        Phaser.Math.Clamp(enemy.container.x, attackRect.left, attackRect.right),
+                        enemy.container.y - 20
+                    );
                     enemy.takeDamage(
                         20,
                         this.player.container.x,
@@ -521,11 +535,24 @@ class GameScene extends Phaser.Scene {
 
                     this.cameras.main.shake(
                         70,
-                        0.0035
+                        0.0045
                     );
                 }
             }
         );
+    }
+
+    showPunchImpact(x, y) {
+        const flash = this.add.star(x, y, 6, 4, 14, 0xffdc83);
+        flash.setStrokeStyle(2, 0xfff5d2);
+        flash.setDepth(this.player.container.depth + 1);
+        this.tweens.add({
+            targets: flash,
+            alpha: 0,
+            scale: 1.6,
+            duration: 100,
+            onComplete: () => flash.destroy()
+        });
     }
 
     togglePause() {
@@ -538,12 +565,20 @@ class GameScene extends Phaser.Scene {
 
         if (this.isPaused) {
             this.physics.world.pause();
+            this.player.sprite.anims.pause();
         } else {
             this.physics.world.resume();
+            this.player.sprite.anims.resume();
+        }
+        for (const enemy of this.enemies) {
+            if (enemy.isDead) continue;
+            const animation = enemy.sprite.anims;
+            if (this.isPaused) animation.pause();
+            else animation.resume();
         }
     }
 
-    update(time) {
+    update(time, delta) {
         this.controls.update();
 
         if (
@@ -558,7 +593,8 @@ class GameScene extends Phaser.Scene {
 
         this.player.update(
             this.controls,
-            time
+            time,
+            delta
         );
 
         // Keep Isaac inside the beat-'em-up movement band.
@@ -569,6 +605,7 @@ class GameScene extends Phaser.Scene {
                 this.walkBottom - 20
             );
 
+        this.updateEncounters();
         this.enemies.forEach(
             enemy => {
                 if (
@@ -577,7 +614,8 @@ class GameScene extends Phaser.Scene {
                 ) {
                     enemy.update(
                         this.player,
-                        time
+                        time,
+                        delta
                     );
 
                     enemy.container.y =
