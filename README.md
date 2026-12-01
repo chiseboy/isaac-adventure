@@ -10,13 +10,14 @@ A browser-based side-scrolling neighborhood beat-'em-up prototype built with Pha
 - Space - Punch on the ground or jump kick in the air
 - Shift - Run
 - P - Pause
+- R - Restart after game over
 
 ### Gamepad
 - Left Stick / D-pad - Move
 - A / Cross - Jump
 - X / Square - Punch on the ground or jump kick in the air
 - B / Circle - Run
-- Start / Options - Pause
+- Start / Options - Pause or restart after game over
 
 ## Run locally
 

@@ -9,8 +9,6 @@ class GameScene extends Phaser.Scene {
         this.walkBottom = 650;
 
         this.enemies = [];
-        this.score = 0;
-        this.isPaused = false;
     }
 
     preload() {
@@ -29,10 +27,7 @@ class GameScene extends Phaser.Scene {
             this.load.image(`house-${house}`, `assets/background/house-${house}.png`);
         }
 
-        this.load.image(
-            'isaac-idle',
-            'assets/sprites/isaac-idle.png'
-        );
+        this.load.image('isaac-hurt', 'assets/sprites/isaac-hurt.png');
 
         for (const frame of ['01', '02', '03']) {
             const key = `isaac-idle-matched-${frame}`;
@@ -79,6 +74,10 @@ class GameScene extends Phaser.Scene {
     }
 
     create() {
+        this.score = 0;
+        this.isPaused = false;
+        this.isGameOver = false;
+
         this.physics.world.setBounds(
             0,
             this.walkTop,
@@ -87,7 +86,67 @@ class GameScene extends Phaser.Scene {
         );
 
         this.drawNeighborhood();
+        this.createSkyMotion();
 
+        if (!this.anims.exists('punk-walk')) this.createAnimations();
+
+        this.controls = new Controls(this);
+
+        this.player = new Player(
+            this,
+            360,
+            545
+        );
+
+        this.enemies = [];
+        this.nextEncounter = 0;
+
+        this.createHUD();
+
+        this.cameras.main.setBounds(
+            0,
+            0,
+            this.worldWidth,
+            this.worldHeight
+        );
+
+        this.cameras.main.startFollow(
+            this.player.container,
+            true,
+            0.09,
+            0.09
+        );
+
+        this.cameras.main.setDeadzone(
+            260,
+            140
+        );
+
+        this.add.text(
+            360,
+            330,
+            'Walk right and clear the block →',
+            {
+                fontFamily: 'Arial',
+                fontSize: '24px',
+                fontStyle: 'bold',
+                color: '#ffffff',
+                stroke: '#000000',
+                strokeThickness: 5
+            }
+        )
+            .setOrigin(0.5)
+            .setDepth(999);
+
+        const gamepad = this.input.gamepad;
+        if (gamepad && !this.controls.pad) {
+            const showConnected = () => this.gamepadText.setText('GAMEPAD: CONNECTED');
+            gamepad.once('connected', showConnected);
+            this.events.once('shutdown', () => gamepad.off('connected', showConnected));
+        }
+    }
+
+    createAnimations() {
         for (const type of ['punk', 'rusher']) {
             this.anims.create({
                 key: `${type}-walk`,
@@ -140,63 +199,6 @@ class GameScene extends Phaser.Scene {
             frameRate: 10,
             repeat: -1
         });
-
-        this.controls = new Controls(this);
-
-        this.player = new Player(
-            this,
-            360,
-            545
-        );
-
-        this.enemies = [];
-        this.nextEncounter = 0;
-
-        this.createHUD();
-
-        this.cameras.main.setBounds(
-            0,
-            0,
-            this.worldWidth,
-            this.worldHeight
-        );
-
-        this.cameras.main.startFollow(
-            this.player.container,
-            true,
-            0.09,
-            0.09
-        );
-
-        this.cameras.main.setDeadzone(
-            260,
-            140
-        );
-
-        this.add.text(
-            360,
-            330,
-            'Walk right and clear the block →',
-            {
-                fontFamily: 'Arial',
-                fontSize: '24px',
-                fontStyle: 'bold',
-                color: '#ffffff',
-                stroke: '#000000',
-                strokeThickness: 5
-            }
-        )
-            .setOrigin(0.5)
-            .setDepth(999);
-
-        this.input.gamepad?.once(
-            'connected',
-            () => {
-                this.gamepadText.setText(
-                    'GAMEPAD: CONNECTED'
-                );
-            }
-        );
     }
 
     spawnRival(side, y, options, extraDistance = 0) {
@@ -313,13 +315,6 @@ class GameScene extends Phaser.Scene {
                     return;
                 }
 
-                if (index % 3 === 0) {
-                    terrain.fillStyle(0xf4fcff, 0.8)
-                        .fillEllipse(x + 95, 76, 132, 30)
-                        .fillEllipse(x + 80, 63, 74, 42)
-                        .fillEllipse(x + 124, 71, 66, 33);
-                }
-
                 const path = x + walk;
                 landscaping.fillStyle(0xe2d8bd).fillPoints([
                     { x: path - 9, y: 318 }, { x: path + 9, y: 318 },
@@ -354,7 +349,80 @@ class GameScene extends Phaser.Scene {
         for (let x = 100; x < this.worldWidth; x += 200) {
             pavement.fillStyle(0xf2ce67).fillRoundedRect(x - 47, 568, 94, 6, 3);
         }
+    }
 
+    createSkyMotion() {
+        this.clouds = this.add.graphics().setScrollFactor(0).setDepth(-99);
+        this.cloudPeriod = this.cameras.main.width + 300;
+        this.cloudDrift = 0;
+        this.birds = [];
+        this.nextFlockIn = 2300;
+
+        for (let offset = 0; offset <= this.cloudPeriod; offset += this.cloudPeriod) {
+            for (const [x, y, scale] of [[230, 76, 1], [735, 61, 0.72], [1230, 99, 1.2]]) {
+                const center = x + offset;
+                this.clouds.fillStyle(0xf4fcff, 0.76)
+                    .fillEllipse(center, y + 6, 132 * scale, 30 * scale)
+                    .fillEllipse(center - 16 * scale, y - 7 * scale, 75 * scale, 42 * scale)
+                    .fillEllipse(center + 29 * scale, y, 66 * scale, 34 * scale);
+            }
+        }
+    }
+
+    updateSkyMotion(delta) {
+        const camera = this.cameras.main;
+        const seconds = delta / 1000;
+        this.cloudDrift = (this.cloudDrift + 8 * seconds) % this.cloudPeriod;
+        this.clouds.x = -((camera.scrollX * 0.18 + this.cloudDrift) % this.cloudPeriod);
+
+        this.nextFlockIn -= delta;
+        if (this.nextFlockIn <= 0) {
+            this.spawnFlock(camera.width);
+            this.nextFlockIn = Phaser.Math.Between(8500, 16500);
+        }
+
+        for (let i = this.birds.length - 1; i >= 0; i--) {
+            const bird = this.birds[i];
+            bird.x += bird.speed * seconds;
+            bird.age += seconds;
+            if ((bird.speed > 0 && bird.x > camera.width + 32) ||
+                (bird.speed < 0 && bird.x < -32)) {
+                bird.sprite.destroy();
+                this.birds.splice(i, 1);
+                continue;
+            }
+
+            bird.sprite.x = bird.x;
+            bird.sprite.y = bird.altitude + Math.sin(bird.age * 1.5 + bird.phase) * 7;
+            const wingY = Math.sin(bird.age * 19 + bird.phase) * 5;
+            bird.sprite.clear().lineStyle(2, 0x405d70, 0.78).beginPath();
+            bird.sprite.moveTo(-8, wingY);
+            bird.sprite.lineTo(-3, wingY * 0.55 - 1);
+            bird.sprite.lineTo(0, 0);
+            bird.sprite.lineTo(4, wingY * 0.55 - 1);
+            bird.sprite.lineTo(8, wingY);
+            bird.sprite.strokePath();
+        }
+    }
+
+    spawnFlock(screenWidth) {
+        const random = Phaser.Math.Between;
+        const direction = random(0, 1) ? 1 : -1;
+        const entry = direction > 0 ? -24 : screenWidth + 24;
+        const altitude = random(38, 106);
+        const speed = random(86, 126);
+        const count = random(2, 4);
+        for (let i = 0; i < count; i++) {
+            const sprite = this.add.graphics().setScrollFactor(0).setDepth(-98);
+            this.birds.push({
+                sprite,
+                x: entry - direction * i * random(21, 34),
+                altitude: altitude + (i % 2 === 0 ? -1 : 1) * i * 6,
+                speed: direction * (speed + random(-4, 4)),
+                phase: i * 1.7,
+                age: 0
+            });
+        }
     }
 
     createHUD() {
@@ -429,7 +497,7 @@ class GameScene extends Phaser.Scene {
             this.add.text(
                 36,
                 86,
-                'GAMEPAD: press any button to connect',
+                this.controls.pad ? 'GAMEPAD: CONNECTED' : 'GAMEPAD: press any button to connect',
                 {
                     fontFamily: 'Arial',
                     fontSize: '13px',
@@ -581,16 +649,18 @@ class GameScene extends Phaser.Scene {
     update(time, delta) {
         this.controls.update();
 
-        if (
-            this.controls.pauseJustPressed()
-        ) {
-            this.togglePause();
+        const menuPressed = this.controls.pauseJustPressed(this.isGameOver);
+        if (this.isGameOver) {
+            if (menuPressed) this.scene.restart();
+            return;
         }
+        if (menuPressed) this.togglePause();
 
         if (this.isPaused) {
             return;
         }
 
+        this.updateSkyMotion(delta);
         this.player.update(
             this.controls,
             time,
@@ -630,27 +700,32 @@ class GameScene extends Phaser.Scene {
 
         this.updateHUD();
 
-        if (
-            this.player.health <= 0
-        ) {
-            this.add.text(
-                this.cameras.main.midPoint.x,
-                260,
-                'ISAAC IS DOWN\nRefresh to try again',
-                {
-                    fontFamily: 'Arial',
-                    fontSize: '34px',
-                    fontStyle: 'bold',
-                    align: 'center',
-                    color: '#ffffff',
-                    stroke: '#000000',
-                    strokeThickness: 7
-                }
-            )
-                .setOrigin(0.5)
-                .setDepth(30000);
+        if (this.player.health <= 0) this.showGameOver();
+    }
 
-            this.scene.pause();
+    showGameOver() {
+        this.isGameOver = true;
+        this.physics.world.pause();
+        for (const enemy of this.enemies) {
+            if (!enemy.isDead) enemy.sprite.anims.pause();
         }
+
+        this.add.text(
+            this.cameras.main.width / 2,
+            260,
+            'ISAAC IS DOWN\nPress Start or R to restart',
+            {
+                fontFamily: 'Arial',
+                fontSize: '34px',
+                fontStyle: 'bold',
+                align: 'center',
+                color: '#ffffff',
+                stroke: '#000000',
+                strokeThickness: 7
+            }
+        )
+            .setOrigin(0.5)
+            .setScrollFactor(0)
+            .setDepth(30000);
     }
 }

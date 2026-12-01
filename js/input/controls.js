@@ -17,16 +17,19 @@ class Controls {
             jump: Phaser.Input.Keyboard.KeyCodes.J,
             runLeft: Phaser.Input.Keyboard.KeyCodes.SHIFT,
             runRight: Phaser.Input.Keyboard.KeyCodes.SHIFT,
-            pause: Phaser.Input.Keyboard.KeyCodes.P
+            pause: Phaser.Input.Keyboard.KeyCodes.P,
+            restart: Phaser.Input.Keyboard.KeyCodes.R
         });
 
         this.pad = null;
 
         if (scene.input.gamepad) {
-            scene.input.gamepad.on('connected', (pad) => {
+            const onConnected = pad => {
                 this.pad = pad;
-                console.log('Gamepad connected:', pad.id);
-            });
+            };
+            const gamepad = scene.input.gamepad;
+            gamepad.on('connected', onConnected);
+            scene.events.once('shutdown', () => gamepad.off('connected', onConnected));
 
             if (scene.input.gamepad.total > 0) {
                 this.pad = scene.input.gamepad.getPad(0);
@@ -114,8 +117,9 @@ class Controls {
         return keyboardJump || gamepadJump;
     }
 
-    pauseJustPressed() {
+    pauseJustPressed(isGameOver = false) {
         const keyboardPause = Phaser.Input.Keyboard.JustDown(this.keys.pause);
+        const keyboardRestart = Phaser.Input.Keyboard.JustDown(this.keys.restart);
 
         let gamepadPause = false;
 
@@ -129,6 +133,6 @@ class Controls {
             button._isaacWasPressed = button.pressed;
         }
 
-        return keyboardPause || gamepadPause;
+        return (isGameOver ? keyboardRestart : keyboardPause) || gamepadPause;
     }
 }

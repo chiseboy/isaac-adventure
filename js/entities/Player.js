@@ -4,6 +4,7 @@ class Player {
 
         this.maxHealth = 100;
         this.health = this.maxHealth;
+        this.hurtTimeRemaining = 0;
 
         this.walkSpeed = 210;
         this.runSpeed = 330;
@@ -86,6 +87,14 @@ class Player {
             return;
         }
 
+        this.updateJump(delta);
+        if (this.hurtTimeRemaining > 0) {
+            this.hurtTimeRemaining = Math.max(0, this.hurtTimeRemaining - delta);
+            this.container.setDepth(Math.round(this.container.y));
+            if (this.hurtTimeRemaining > 0) return;
+            if (this.jumpElapsed !== null) this.sprite.setTexture('isaac-jump');
+        }
+
         const movement = controls.getMovement();
 
         const isMoving =
@@ -103,7 +112,6 @@ class Player {
             movement.y * speed * 0.72
         );
 
-        this.updateJump(delta);
         if (!this.isAttacking && Math.abs(movement.x) > 0.05) {
             this.facing = Math.sign(movement.x);
         }
@@ -242,38 +250,17 @@ class Player {
                 ? 1
                 : -1;
 
-        this.body.setVelocityX(
-            240 * knockDirection
-        );
-
-        this.sprite.setTint(
-            0xff7777
-        );
-
-        this.scene.time.delayedCall(
-            130,
-            () => {
-                if (this.health > 0) {
-                    this.sprite.clearTint();
-                }
-            }
-        );
+        this.hurtTimeRemaining = 240;
+        this.isAttacking = false;
+        this.kickTimeRemaining = 0;
+        this.kickTargets.clear();
+        this.body.setVelocity(160 * knockDirection, 0);
+        if (this.sprite.anims.isPlaying) this.sprite.anims.stop();
+        this.sprite.setTexture('isaac-hurt');
 
         if (this.health <= 0) {
             this.resetJump();
             this.body.setVelocity(0);
-
-            if (this.sprite.anims.isPlaying) {
-                this.sprite.anims.stop();
-            }
-
-            this.sprite.setTexture(
-                'isaac-idle'
-            );
-            this.sprite.setDisplaySize(
-                this.baseSpriteWidth,
-                this.baseSpriteHeight
-            );
 
             this.sprite.setTint(
                 0x666666
