@@ -244,6 +244,7 @@ class Player {
             0,
             this.health - amount
         );
+        playHitSound('hit-isaac', 0.78);
 
         const knockDirection =
             this.container.x >= fromX

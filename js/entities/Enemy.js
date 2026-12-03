@@ -5,8 +5,12 @@ class Enemy {
         this.isCharger = type === 'rusher';
         this.flankSide = flankSide;
 
-        this.maxHealth = this.isCharger ? 140 : 40;
+        this.maxHealth = this.isCharger ? 220 : 120;
         this.health = this.maxHealth;
+        this.knockdownsLeft = this.isCharger ? 3 : 1;
+        this.knockdownHealthStep = this.maxHealth / (this.knockdownsLeft + 1);
+        this.knockdownElapsed = null;
+        this.knockdownDuration = this.isCharger ? 1320 : 950;
 
         this.speed = 100;
         this.attackRange = 66;
@@ -32,7 +36,7 @@ class Enemy {
         this.sprite.setDisplaySize(240, 240);
         this.sprite.setFlipX(true);
 
-        this.label = scene.add.text(0, -142, this.isCharger ? 'RUSHER' : 'PUNK', {
+        this.label = scene.add.text(0, -142, type.toUpperCase(), {
             fontFamily: 'Arial',
             fontSize: '13px',
             fontStyle: 'bold',
@@ -64,6 +68,10 @@ class Enemy {
         }
 
         this.container.setDepth(Math.round(this.container.y));
+        if (this.knockdownElapsed !== null) {
+            this.updateKnockdown(delta);
+            return;
+        }
         if (time < this.invulnerableUntil) return;
 
         if (this.enteringFromOutside) {
@@ -122,8 +130,10 @@ class Enemy {
 
     moveToward(dx, dy) {
         const length = Math.hypot(dx, dy) || 1;
-        this.body.setVelocity(dx / length * this.speed, dy / length * this.speed * 0.72);
+        const speed = this.enteringFromOutside || length > 260 ? 230 : this.speed;
+        this.body.setVelocity(dx / length * speed, dy / length * speed * 0.72);
         if (!this.sprite.anims.isPlaying) this.sprite.play(`${this.type}-walk`);
+        this.sprite.anims.timeScale = speed > this.speed ? 1.65 : 1;
     }
 
     updateAttack(player, delta, dx, dy, distance) {
@@ -162,7 +172,7 @@ class Enemy {
     }
 
     takeDamage(amount, fromX, time) {
-        if (this.isDead || time < this.invulnerableUntil) {
+        if (this.isDead || this.knockdownElapsed !== null || time < this.invulnerableUntil) {
             return;
         }
 
@@ -185,6 +195,29 @@ class Enemy {
 
         if (this.health <= 0) {
             this.die();
+        } else if (this.knockdownsLeft > 0 &&
+            this.health <= this.knockdownsLeft * this.knockdownHealthStep) {
+            this.knockdownsLeft--;
+            this.knockdownElapsed = 0;
+            this.fallDirection = knockDirection;
+            this.label.setVisible(false);
+        }
+    }
+
+    updateKnockdown(delta) {
+        this.knockdownElapsed += delta;
+        const elapsed = this.knockdownElapsed;
+        const tilt = Math.max(0, Math.min(elapsed / 145, (this.knockdownDuration - elapsed) / 245, 1));
+
+        if (elapsed >= 145) this.body.setVelocity(0);
+        this.sprite.setAngle(85 * this.fallDirection * tilt);
+        this.shadow.x = 58 * this.fallDirection * tilt;
+        this.shadow.setScale(1 + 0.85 * tilt, 1);
+
+        if (elapsed >= this.knockdownDuration) {
+            this.knockdownElapsed = null;
+            this.label.setVisible(true);
+            this.setPose('idle');
         }
     }
 

@@ -12,7 +12,9 @@ class GameScene extends Phaser.Scene {
     }
 
     preload() {
-        for (const type of ['punk', 'rusher']) {
+        this.load.image('white-outback', 'assets/sprites/white-outback.png');
+
+        for (const type of ['punk', 'skater', 'rusher']) {
             for (const pose of ['idle', 'walk-01', 'walk-02', 'windup', 'strike', 'hurt']) {
                 const key = `${type}-${pose}`;
                 this.load.image(key, `assets/sprites/${key}.png`);
@@ -100,8 +102,12 @@ class GameScene extends Phaser.Scene {
 
         this.enemies = [];
         this.nextEncounter = 0;
+        this.encounterBounds = null;
+        this.boss = null;
 
         this.createHUD();
+        this.createStreetTraffic();
+        startSoundtrack();
 
         this.cameras.main.setBounds(
             0,
@@ -147,7 +153,7 @@ class GameScene extends Phaser.Scene {
     }
 
     createAnimations() {
-        for (const type of ['punk', 'rusher']) {
+        for (const type of ['punk', 'skater', 'rusher']) {
             this.anims.create({
                 key: `${type}-walk`,
                 frames: ['walk-01', 'idle', 'walk-02', 'idle'].map(
@@ -207,7 +213,14 @@ class GameScene extends Phaser.Scene {
         const x = edge + side * (110 + extraDistance);
         const enemy = new Enemy(this, x, y, options);
         this.enemies.push(enemy);
-        const collider = this.physics.add.collider(this.player.container, enemy.container);
+        if (enemy.isCharger) {
+            this.boss = enemy;
+            this.createBossHUD();
+        }
+        const collider = this.physics.add.collider(
+            this.player.container, enemy.container, undefined,
+            () => enemy.knockdownElapsed === null
+        );
         enemy.container.once('destroy', () => {
             if (collider.world) collider.destroy();
         });
@@ -222,26 +235,32 @@ class GameScene extends Phaser.Scene {
     updateEncounters() {
         if (this.player.health <= 0 || this.enemies.some(enemy => !enemy.isDead)) return;
 
+        if (this.encounterBounds) this.setEncounterBoundary(null);
         const { x, y } = this.player.container;
         const lane = offset => Phaser.Math.Clamp(y + offset, this.walkTop + 20, this.walkBottom - 20);
+        let stopAt = null;
         switch (this.nextEncounter) {
             case 0:
                 this.spawnRival(1, 520);
+                stopAt = 1080;
                 break;
             case 1:
                 if (x < 1350) return;
                 this.spawnRival(-1, lane(-30), { flankSide: -1 });
-                this.spawnRival(1, lane(30), { flankSide: 1 });
+                this.spawnRival(1, lane(30), { flankSide: 1, type: 'skater' });
+                stopAt = 1920;
                 break;
             case 2:
                 if (x < 2250) return;
-                this.spawnRival(-1, lane(25), { flankSide: -1 });
+                this.spawnRival(-1, lane(25), { flankSide: -1, type: 'skater' });
                 this.spawnRival(1, lane(-38), { flankSide: 1 });
-                this.spawnRival(1, lane(55), { flankSide: 1 }, 150);
+                this.spawnRival(1, lane(55), { flankSide: 1, type: 'skater' }, 150);
+                stopAt = 2830;
                 break;
             case 3:
-                if (x < 3100) return;
+                if (x < 3100 || this.traffic.car) return;
                 this.spawnRival(1, 540, { type: 'rusher' });
+                stopAt = 3820;
                 break;
             case 4:
                 this.add.text(640, 245, 'BLOCK CLEARED', {
@@ -256,7 +275,14 @@ class GameScene extends Phaser.Scene {
             default:
                 return;
         }
+        if (stopAt !== null) this.setEncounterBoundary(stopAt);
         this.nextEncounter++;
+    }
+
+    setEncounterBoundary(right) {
+        this.encounterBounds = right === null ? null :
+            new Phaser.Geom.Rectangle(0, this.walkTop, right, this.walkBottom - this.walkTop);
+        this.player.body.setBoundsRectangle(this.encounterBounds);
     }
 
     drawNeighborhood() {
@@ -425,7 +451,90 @@ class GameScene extends Phaser.Scene {
         }
     }
 
+    createStreetTraffic() {
+        this.traffic = { car: null, direction: 1, width: 460, wait: 8500, hitTargets: new Set() };
+        this.trafficWarning = this.add.text(
+            this.cameras.main.width / 2, 651, 'Car approaching →',
+            { fontFamily: 'Arial', fontSize: '18px', fontStyle: 'bold',
+                color: '#fff1c4', backgroundColor: '#2c2331', padding: { x: 12, y: 6 } }
+        ).setOrigin(0.5).setScrollFactor(0).setDepth(10001).setVisible(false);
+    }
+
+    updateStreetTraffic(time, delta) {
+        const traffic = this.traffic;
+        if (this.boss && !this.boss.isDead) {
+            this.trafficWarning.setVisible(false);
+            return;
+        }
+
+        const camera = this.cameras.main;
+        const fromLeft = traffic.direction > 0;
+        const lane = fromLeft ? 600 : 527;
+        const left = camera.scrollX;
+        const right = left + camera.width;
+        const offscreen = traffic.width / 2 + 55;
+        if (!traffic.car) {
+            traffic.wait -= delta;
+            this.trafficWarning.setVisible(traffic.wait <= 1400);
+            if (traffic.wait > 0) return;
+
+            const shadow = this.add.ellipse(0, 5, traffic.width * 0.88, 36, 0x000000, 0.25);
+            const wagon = this.add.image(0, 10, 'white-outback').setOrigin(0.5, 1);
+            wagon.setScale(traffic.width / wagon.width).setFlipX(!fromLeft);
+            traffic.car = this.add.container(fromLeft ? left - offscreen : right + offscreen,
+                lane + 23, [shadow, wagon]).setDepth(lane + 0.5);
+            traffic.hitTargets.clear();
+            this.trafficWarning.setVisible(false);
+            return;
+        }
+
+        const previousX = traffic.car.x;
+        traffic.car.x += traffic.direction * 510 * delta / 1000;
+        const player = this.player;
+        // Check the moving front bumper so a well-timed jump can clear the strike.
+        const bumperOffset = traffic.width * 0.45 * traffic.direction;
+        const frontBefore = (previousX + bumperOffset) * traffic.direction;
+        const frontNow = (traffic.car.x + bumperOffset) * traffic.direction;
+        const touchesBumper = actor => {
+            const { x, y } = actor.container;
+            const alongLane = x * traffic.direction;
+            return !traffic.hitTargets.has(actor) && Math.abs(y - lane) <= 32 &&
+                alongLane >= frontBefore - 36 && alongLane <= frontNow + 12;
+        };
+
+        let carHit = false;
+        if (player.jumpHeight < 46 && touchesBumper(player)) {
+            traffic.hitTargets.add(player);
+            player.takeDamage(18, player.container.x - traffic.direction);
+            camera.shake(110, 0.005);
+            carHit = true;
+        }
+
+        for (const enemy of this.enemies) {
+            if (enemy.isDead || enemy.knockdownElapsed !== null || !touchesBumper(enemy)) continue;
+            traffic.hitTargets.add(enemy);
+            const previousHealth = enemy.health;
+            enemy.takeDamage(30, enemy.container.x - traffic.direction, time);
+            if (enemy.health < previousHealth) carHit = true;
+        }
+        if (carHit) playHitSound('hit-car', 0.74);
+
+        if (fromLeft ? traffic.car.x > right + offscreen : traffic.car.x < left - offscreen) {
+            traffic.car.destroy();
+            traffic.car = null;
+            traffic.direction *= -1;
+            traffic.wait = Phaser.Math.Between(14000, 22000);
+            this.trafficWarning.setText(traffic.direction > 0 ? 'Car approaching →' : '← Car approaching');
+        }
+    }
+
     createHUD() {
+        this.encounterHint = this.add.text(
+            this.cameras.main.width / 2, 684, 'Defeat the rivals to continue',
+            { fontFamily: 'Arial', fontSize: '18px', color: '#ffffff', backgroundColor: '#1b2734',
+                padding: { x: 12, y: 6 } }
+        ).setOrigin(0.5).setScrollFactor(0).setDepth(10001).setVisible(false);
+
         this.hudBg =
             this.add.rectangle(
                 18,
@@ -527,10 +636,30 @@ class GameScene extends Phaser.Scene {
                 .setVisible(false);
     }
 
+    createBossHUD() {
+        const width = 318;
+        const x = this.cameras.main.width - width - 18;
+        const panel = this.add.container(x, 18).setDepth(10002);
+        const background = this.add.rectangle(0, 0, width, 78, 0x000000, 0.55).setOrigin(0);
+        const label = this.add.text(16, 12, 'RUSHER', {
+            fontFamily: 'Arial',
+            fontSize: '18px',
+            fontStyle: 'bold',
+            color: '#ffffff'
+        });
+        const track = this.add.rectangle(16, 43, 286, 16, 0x402b38).setOrigin(0);
+        this.bossHealthBar = this.add.rectangle(16, 43, 286, 16, 0xf18a57).setOrigin(0);
+        panel.add([background, label, track, this.bossHealthBar]);
+        panel.setScrollFactor(0, 0, true);
+    }
+
     updateHUD() {
         if (!this.player) {
             return;
         }
+
+        this.encounterHint.setVisible(Boolean(this.encounterBounds &&
+            this.player.container.x >= this.encounterBounds.right - 125));
 
         const ratio =
             Phaser.Math.Clamp(
@@ -549,6 +678,11 @@ class GameScene extends Phaser.Scene {
                 this.player.health
             )
         );
+
+        if (this.boss) {
+            const bossRatio = Phaser.Math.Clamp(this.boss.health / this.boss.maxHealth, 0, 1);
+            this.bossHealthBar.setScale(bossRatio, 1);
+        }
     }
 
     tryPlayerAttack(alreadyHit) {
@@ -564,6 +698,7 @@ class GameScene extends Phaser.Scene {
 
         const now =
             this.time.now;
+        let landed = false;
 
         this.enemies.forEach(
             enemy => {
@@ -591,16 +726,14 @@ class GameScene extends Phaser.Scene {
                     )
                 ) {
                     alreadyHit?.add(enemy);
+                    const previousHealth = enemy.health;
+                    enemy.takeDamage(20, this.player.container.x, now);
+                    if (enemy.health >= previousHealth) return;
+                    landed = true;
                     this.showPunchImpact(
                         Phaser.Math.Clamp(enemy.container.x, attackRect.left, attackRect.right),
                         enemy.container.y - 20
                     );
-                    enemy.takeDamage(
-                        20,
-                        this.player.container.x,
-                        now
-                    );
-
                     this.cameras.main.shake(
                         70,
                         0.0045
@@ -608,6 +741,9 @@ class GameScene extends Phaser.Scene {
                 }
             }
         );
+        if (landed) {
+            playHitSound(alreadyHit ? 'hit-kick' : 'hit-punch');
+        }
     }
 
     showPunchImpact(x, y) {
@@ -676,6 +812,7 @@ class GameScene extends Phaser.Scene {
             );
 
         this.updateEncounters();
+        this.updateStreetTraffic(time, delta);
         this.enemies.forEach(
             enemy => {
                 if (
@@ -705,6 +842,8 @@ class GameScene extends Phaser.Scene {
 
     showGameOver() {
         this.isGameOver = true;
+        this.encounterHint.setVisible(false);
+        this.trafficWarning.setVisible(false);
         this.physics.world.pause();
         for (const enemy of this.enemies) {
             if (!enemy.isDead) enemy.sprite.anims.pause();
