@@ -15,10 +15,14 @@ class Controls {
 
             attack: Phaser.Input.Keyboard.KeyCodes.SPACE,
             jump: Phaser.Input.Keyboard.KeyCodes.J,
+            kick: Phaser.Input.Keyboard.KeyCodes.K,
+            block: Phaser.Input.Keyboard.KeyCodes.L,
+            special: Phaser.Input.Keyboard.KeyCodes.I,
             runLeft: Phaser.Input.Keyboard.KeyCodes.SHIFT,
             runRight: Phaser.Input.Keyboard.KeyCodes.SHIFT,
             pause: Phaser.Input.Keyboard.KeyCodes.P,
-            restart: Phaser.Input.Keyboard.KeyCodes.R
+            restart: Phaser.Input.Keyboard.KeyCodes.R,
+            start: Phaser.Input.Keyboard.KeyCodes.ENTER
         });
 
         this.pad = null;
@@ -115,6 +119,37 @@ class Controls {
         const gamepadJump = button?.pressed && !button._isaacWasPressed;
         if (button) button._isaacWasPressed = button.pressed;
         return keyboardJump || gamepadJump;
+    }
+
+    kickJustPressed() {
+        const keyboardKick = Phaser.Input.Keyboard.JustDown(this.keys.kick);
+        const button = this.pad?.buttons[3];
+        const gamepadKick = button?.pressed && !button._isaacWasPressed;
+        if (button) button._isaacWasPressed = button.pressed;
+        return keyboardKick || gamepadKick;
+    }
+
+    isBlocking() {
+        return this.keys.block.isDown || Boolean(this.pad?.buttons[4]?.pressed);
+    }
+
+    specialJustPressed() {
+        const keyboardSpecial = Phaser.Input.Keyboard.JustDown(this.keys.special);
+        const button = this.pad?.buttons[5];
+        const gamepadSpecial = button?.pressed && !button._isaacWasPressed;
+        if (button) button._isaacWasPressed = button.pressed;
+        return keyboardSpecial || gamepadSpecial;
+    }
+
+    startJustPressed() {
+        const keyboardStart = Phaser.Input.Keyboard.JustDown(this.keys.start);
+        const start = this.pad?.buttons[9];
+        const confirm = this.pad?.buttons[0];
+        const gamepadStart = (start?.pressed && !start._isaacWasPressed) ||
+            (confirm?.pressed && !confirm._isaacWasPressed);
+        if (start) start._isaacWasPressed = start.pressed;
+        if (confirm) confirm._isaacWasPressed = confirm.pressed;
+        return keyboardStart || gamepadStart;
     }
 
     pauseJustPressed(isGameOver = false) {

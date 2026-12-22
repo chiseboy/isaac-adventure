@@ -12,7 +12,11 @@ class GameScene extends Phaser.Scene {
     }
 
     preload() {
+        this.load.image('title-art', 'assets/background/title-art.jpg');
         this.load.image('white-outback', 'assets/sprites/white-outback.png');
+        for (const prop of ['trash-can', 'trash-can-broken', 'health-pizza']) {
+            this.load.image(prop, `assets/sprites/${prop}.png`);
+        }
 
         for (const type of ['punk', 'skater', 'rusher']) {
             for (const pose of ['idle', 'walk-01', 'walk-02', 'windup', 'strike', 'hurt']) {
@@ -23,6 +27,12 @@ class GameScene extends Phaser.Scene {
 
         for (const pose of ['isaac-jump', 'isaac-jump-kick']) {
             this.load.image(pose, `assets/sprites/${pose}.png`);
+        }
+        for (const pose of ['isaac-kick-ready', 'isaac-kick-strike', 'isaac-kick-recover', 'isaac-block']) {
+            this.load.image(pose, `assets/sprites/${pose}.png`);
+        }
+        for (const pose of ['windup', 'right', 'back', 'left']) {
+            this.load.image(`isaac-spin-${pose}`, `assets/sprites/isaac-spin-${pose}.png`);
         }
 
         for (let house = 1; house <= 9; house++) {
@@ -39,7 +49,7 @@ class GameScene extends Phaser.Scene {
             this.load.image(punchKey, `assets/sprites/${punchKey}.png`);
         }
 
-        for (const pose of ['step-in', 'drive', 'retract', 'settle']) {
+        for (const pose of ['step-in', 'drive', 'retract', 'settle', 'cross', 'finisher']) {
             const key = `isaac-punch-${pose}`;
             this.load.image(key, `assets/sprites/${key}.png`);
         }
@@ -75,8 +85,10 @@ class GameScene extends Phaser.Scene {
         );
     }
 
-    create() {
+    create(data = {}) {
         this.score = 0;
+        this.enemyScore = 0;
+        this.comboScore = 0;
         this.isPaused = false;
         this.isGameOver = false;
 
@@ -107,6 +119,7 @@ class GameScene extends Phaser.Scene {
 
         this.createHUD();
         this.createStreetTraffic();
+        this.createBreakables();
         startSoundtrack();
 
         this.cameras.main.setBounds(
@@ -128,28 +141,69 @@ class GameScene extends Phaser.Scene {
             140
         );
 
-        this.add.text(
-            360,
-            330,
-            'Walk right and clear the block →',
-            {
-                fontFamily: 'Arial',
-                fontSize: '24px',
-                fontStyle: 'bold',
-                color: '#ffffff',
-                stroke: '#000000',
-                strokeThickness: 5
-            }
-        )
-            .setOrigin(0.5)
-            .setDepth(999);
-
         const gamepad = this.input.gamepad;
         if (gamepad && !this.controls.pad) {
             const showConnected = () => this.gamepadText.setText('GAMEPAD: CONNECTED');
             gamepad.once('connected', showConnected);
             this.events.once('shutdown', () => gamepad.off('connected', showConnected));
         }
+
+        this.physics.world.pause();
+        this.titleElements = null;
+        this.introRemaining = 0;
+        if (data.skipTitle) this.showLevelIntro();
+        else this.showTitleScreen();
+    }
+
+    showTitleScreen() {
+        const width = this.cameras.main.width;
+        const height = this.cameras.main.height;
+        const art = this.add.image(width / 2, height / 2, 'title-art');
+        art.setScale(Math.max(width / art.width, height / art.height));
+        const name = this.add.text(82, 139, 'ISAAC', {
+            fontFamily: 'Arial Black, Arial', fontSize: '112px', fontStyle: 'bold',
+            color: '#fff3dc', stroke: '#35253b', strokeThickness: 6
+        });
+        const subtitle = this.add.text(86, 251, 'ADVENTURE', {
+            fontFamily: 'Arial Black, Arial', fontSize: '60px', fontStyle: 'bold',
+            color: '#ffb950', stroke: '#35253b', strokeThickness: 5
+        });
+        const startButton = this.add.rectangle(82, 430, 310, 66, 0xf9b950).setOrigin(0);
+        const startLabel = this.add.text(237, 463, 'START GAME', {
+            fontFamily: 'Arial Black, Arial', fontSize: '25px', fontStyle: 'bold', color: '#242138'
+        }).setOrigin(0.5);
+        const controls = this.add.text(84, 518, 'Press Enter or controller Start / A', {
+            fontFamily: 'Arial', fontSize: '20px', color: '#f4e9de'
+        });
+        this.titleElements = [art, name, subtitle, startButton, startLabel, controls];
+        this.titleElements.forEach((element, index) => element.setScrollFactor(0).setDepth(30000 + index));
+        startButton.setInteractive({ useHandCursor: true }).on('pointerover', () => startButton.setFillStyle(0xffd37b))
+            .on('pointerout', () => startButton.setFillStyle(0xf9b950))
+            .on('pointerup', () => this.showLevelIntro());
+    }
+
+    showLevelIntro() {
+        if (this.titleElements) {
+            this.titleElements.forEach(element => element.destroy());
+            this.titleElements = null;
+        }
+        if (this.introRemaining > 0) return;
+
+        this.introRemaining = 2400;
+        const width = this.cameras.main.width;
+        const panel = this.add.rectangle(width / 2, 310, width, 180, 0x141c30, 0.88);
+        const stage = this.add.text(width / 2, 253, 'STAGE 1', {
+            fontFamily: 'Arial', fontSize: '22px', fontStyle: 'bold', color: '#ffcb76'
+        }).setOrigin(0.5);
+        const name = this.add.text(width / 2, 302, 'THE NEIGHBORHOOD', {
+            fontFamily: 'Arial Black, Arial', fontSize: '46px', fontStyle: 'bold', color: '#fff3dc'
+        }).setOrigin(0.5);
+        const objective = this.add.text(width / 2, 366, 'Get ready, then head right to clear the block →', {
+            fontFamily: 'Arial', fontSize: '21px', color: '#ffffff'
+        }).setOrigin(0.5);
+        this.introElements = [panel, stage, name, objective];
+        this.introElements.forEach((element, index) => element.setScrollFactor(0).setDepth(30000 + index));
+        startSoundtrack();
     }
 
     createAnimations() {
@@ -188,6 +242,54 @@ class GameScene extends Phaser.Scene {
                 { key: 'isaac-punch-settle', duration: 20 }
             ],
             frameRate: 25
+        });
+
+        this.anims.create({
+            key: 'isaac-cross',
+            frames: [
+                { key: 'isaac-punch-03' },
+                { key: 'isaac-punch-drive' },
+                { key: 'isaac-punch-cross', duration: 40 },
+                { key: 'isaac-punch-retract' },
+                { key: 'isaac-punch-03' }
+            ],
+            frameRate: 20
+        });
+
+        this.anims.create({
+            key: 'isaac-finisher',
+            frames: [
+                { key: 'isaac-punch-01', duration: 25 },
+                { key: 'isaac-punch-drive' },
+                { key: 'isaac-punch-finisher', duration: 75 },
+                { key: 'isaac-punch-retract' },
+                { key: 'isaac-punch-settle' }
+            ],
+            frameRate: 20
+        });
+
+        this.anims.create({
+            key: 'isaac-standing-kick',
+            frames: [
+                { key: 'isaac-kick-ready', duration: 45 },
+                { key: 'isaac-kick-strike', duration: 65 },
+                { key: 'isaac-kick-recover', duration: 65 },
+                { key: 'isaac-idle-matched-01' }
+            ],
+            frameRate: 16
+        });
+
+        this.anims.create({
+            key: 'isaac-spin-kick',
+            frames: [
+                { key: 'isaac-spin-windup', duration: 60 },
+                { key: 'isaac-spin-right' },
+                { key: 'isaac-spin-back' },
+                { key: 'isaac-spin-left' },
+                { key: 'isaac-kick-recover', duration: 45 },
+                { key: 'isaac-idle-matched-01' }
+            ],
+            frameRate: 14
         });
 
         this.anims.create({
@@ -241,6 +343,7 @@ class GameScene extends Phaser.Scene {
         let stopAt = null;
         switch (this.nextEncounter) {
             case 0:
+                if (x < 760) return;
                 this.spawnRival(1, 520);
                 stopAt = 1080;
                 break;
@@ -263,14 +366,7 @@ class GameScene extends Phaser.Scene {
                 stopAt = 3820;
                 break;
             case 4:
-                this.add.text(640, 245, 'BLOCK CLEARED', {
-                    fontFamily: 'Arial',
-                    fontSize: '34px',
-                    fontStyle: 'bold',
-                    color: '#ffffff',
-                    stroke: '#243341',
-                    strokeThickness: 7
-                }).setOrigin(0.5).setScrollFactor(0).setDepth(10001);
+                this.finishStage();
                 break;
             default:
                 return;
@@ -451,13 +547,72 @@ class GameScene extends Phaser.Scene {
         }
     }
 
+    createBreakables() {
+        const locations = [
+            [610, 450],
+            [1230, 458],
+            [2180, 450],
+            [3010, 458]
+        ];
+        this.trashCans = locations.map(([x, y]) => {
+            const sprite = this.add.image(x, y + 23, 'trash-can').setOrigin(0.5, 1);
+            sprite.setScale(Math.min(60 / sprite.width, 78 / sprite.height)).setDepth(y);
+            return { x, y, sprite, broken: false, pickup: null };
+        });
+    }
+
+    breakTrashCans(attackRect) {
+        let brokeCan = false;
+        for (const can of this.trashCans) {
+            if (can.broken) continue;
+            const bounds = new Phaser.Geom.Rectangle(can.x - 26, can.y - 35, 52, 70);
+            if (!Phaser.Geom.Intersects.RectangleToRectangle(attackRect, bounds)) continue;
+
+            can.broken = true;
+            brokeCan = true;
+            can.sprite.setTexture('trash-can-broken');
+            can.sprite.setScale(Math.min(100 / can.sprite.width, 45 / can.sprite.height));
+            this.showPunchImpact(can.x, can.y - 18);
+
+            const pizza = this.add.image(can.x, can.y + 4, 'health-pizza').setDepth(can.y + 1);
+            pizza.setScale(42 / Math.max(pizza.width, pizza.height));
+            can.pickup = pizza;
+        }
+        return brokeCan;
+    }
+
+    updateHealthPickups(time) {
+        const player = this.player;
+        if (player.health <= 0) return;
+        for (const can of this.trashCans) {
+            if (!can.pickup) continue;
+            can.pickup.y = can.y + 4 + Math.sin(time / 190) * 4;
+            if (player.health >= player.maxHealth || player.jumpHeight >= 30 ||
+                Math.abs(player.container.x - can.x) > 35 ||
+                Math.abs(player.container.y - can.y) > 34) continue;
+
+            const restored = Math.min(25, player.maxHealth - player.health);
+            player.health += restored;
+            can.pickup.destroy();
+            can.pickup = null;
+            const text = this.add.text(can.x, can.y - 42, `+${restored} HP`, {
+                fontFamily: 'Arial', fontSize: '22px', fontStyle: 'bold',
+                color: '#9df49d', stroke: '#213d29', strokeThickness: 4
+            }).setOrigin(0.5).setDepth(1000);
+            this.tweens.add({
+                targets: text, y: text.y - 25, alpha: 0,
+                duration: 700, onComplete: () => text.destroy()
+            });
+        }
+    }
+
     createStreetTraffic() {
         this.traffic = { car: null, direction: 1, width: 460, wait: 8500, hitTargets: new Set() };
         this.trafficWarning = this.add.text(
-            this.cameras.main.width / 2, 651, 'Car approaching →',
+            24, 651, '← CAR COMING',
             { fontFamily: 'Arial', fontSize: '18px', fontStyle: 'bold',
                 color: '#fff1c4', backgroundColor: '#2c2331', padding: { x: 12, y: 6 } }
-        ).setOrigin(0.5).setScrollFactor(0).setDepth(10001).setVisible(false);
+        ).setOrigin(0, 0.5).setScrollFactor(0).setDepth(10001).setVisible(false);
     }
 
     updateStreetTraffic(time, delta) {
@@ -505,7 +660,7 @@ class GameScene extends Phaser.Scene {
         let carHit = false;
         if (player.jumpHeight < 46 && touchesBumper(player)) {
             traffic.hitTargets.add(player);
-            player.takeDamage(18, player.container.x - traffic.direction);
+            player.takeDamage(18, player.container.x - traffic.direction, false);
             camera.shake(110, 0.005);
             carHit = true;
         }
@@ -524,11 +679,24 @@ class GameScene extends Phaser.Scene {
             traffic.car = null;
             traffic.direction *= -1;
             traffic.wait = Phaser.Math.Between(14000, 22000);
-            this.trafficWarning.setText(traffic.direction > 0 ? 'Car approaching →' : '← Car approaching');
+            const nextFromLeft = traffic.direction > 0;
+            this.trafficWarning
+                .setText(nextFromLeft ? '← CAR COMING' : 'CAR COMING →')
+                .setOrigin(nextFromLeft ? 0 : 1, 0.5);
+            this.trafficWarning.x = nextFromLeft ? 24 : camera.width - 24;
         }
     }
 
     createHUD() {
+        this.add.rectangle(640, 18, 230, 65, 0x000000, 0.55)
+            .setOrigin(0.5, 0).setScrollFactor(0).setDepth(10000);
+        this.add.text(640, 26, 'SCORE', {
+            fontFamily: 'Arial', fontSize: '14px', fontStyle: 'bold', color: '#ffcb76'
+        }).setOrigin(0.5, 0).setScrollFactor(0).setDepth(10001);
+        this.scoreText = this.add.text(640, 44, String(this.score).padStart(6, '0'), {
+            fontFamily: 'Arial Black, Arial', fontSize: '26px', fontStyle: 'bold', color: '#ffffff'
+        }).setOrigin(0.5, 0).setScrollFactor(0).setDepth(10001);
+
         this.encounterHint = this.add.text(
             this.cameras.main.width / 2, 684, 'Defeat the rivals to continue',
             { fontFamily: 'Arial', fontSize: '18px', color: '#ffffff', backgroundColor: '#1b2734',
@@ -540,7 +708,7 @@ class GameScene extends Phaser.Scene {
                 18,
                 18,
                 360,
-                96,
+                143,
                 0x000000,
                 0.55
             )
@@ -602,10 +770,21 @@ class GameScene extends Phaser.Scene {
                 .setScrollFactor(0)
                 .setDepth(10002);
 
+        this.add.text(36, 86, 'SPECIAL · RB / I', {
+            fontFamily: 'Arial', fontSize: '14px', fontStyle: 'bold', color: '#bceaff'
+        }).setScrollFactor(0).setDepth(10001);
+        this.add.rectangle(36, 106, 240, 14, 0x233848)
+            .setOrigin(0).setScrollFactor(0).setDepth(10001);
+        this.specialBar = this.add.rectangle(36, 106, 240, 14, 0x5bb8ec)
+            .setOrigin(0).setScale(0, 1).setScrollFactor(0).setDepth(10002);
+        this.specialStatus = this.add.text(286, 103, '0%', {
+            fontFamily: 'Arial', fontSize: '14px', fontStyle: 'bold', color: '#bceaff'
+        }).setScrollFactor(0).setDepth(10002);
+
         this.gamepadText =
             this.add.text(
                 36,
-                86,
+                132,
                 this.controls.pad ? 'GAMEPAD: CONNECTED' : 'GAMEPAD: press any button to connect',
                 {
                     fontFamily: 'Arial',
@@ -678,6 +857,12 @@ class GameScene extends Phaser.Scene {
                 this.player.health
             )
         );
+        this.scoreText.setText(String(this.score).padStart(6, '0'));
+
+        const charge = this.player.specialMeter;
+        this.specialBar.setScale(charge / 100, 1)
+            .setFillStyle(charge === 100 ? 0xffc85e : 0x5bb8ec);
+        this.specialStatus.setText(charge === 100 ? 'READY' : `${charge}%`);
 
         if (this.boss) {
             const bossRatio = Phaser.Math.Clamp(this.boss.health / this.boss.maxHealth, 0, 1);
@@ -699,6 +884,11 @@ class GameScene extends Phaser.Scene {
         const now =
             this.time.now;
         let landed = false;
+        const spinning = this.player.isSpinning;
+        const finisher = !alreadyHit && this.player.comboStep === 3;
+        const standingKick = this.player.isGroundKicking;
+        const damage = spinning ? 50 : finisher ? 30 : standingKick ? 25 : 20;
+        const knockback = spinning ? 320 : finisher ? 250 : standingKick ? 205 : 180;
 
         this.enemies.forEach(
             enemy => {
@@ -725,29 +915,112 @@ class GameScene extends Phaser.Scene {
                         enemyRect
                     )
                 ) {
-                    alreadyHit?.add(enemy);
                     const previousHealth = enemy.health;
-                    enemy.takeDamage(20, this.player.container.x, now);
+                    enemy.takeDamage(damage, this.player.container.x, now, knockback);
                     if (enemy.health >= previousHealth) return;
+                    alreadyHit?.add(enemy);
+                    if (!spinning) this.player.specialMeter = Math.min(100, this.player.specialMeter + 15);
                     landed = true;
                     this.showPunchImpact(
                         Phaser.Math.Clamp(enemy.container.x, attackRect.left, attackRect.right),
-                        enemy.container.y - 20
+                        enemy.container.y - 20,
+                        finisher || spinning
                     );
                     this.cameras.main.shake(
-                        70,
-                        0.0045
+                        finisher || spinning ? 120 : 70,
+                        finisher || spinning ? 0.008 : 0.0045
                     );
                 }
             }
         );
-        if (landed) {
-            playHitSound(alreadyHit ? 'hit-kick' : 'hit-punch');
+        const brokeCan = this.breakTrashCans(attackRect);
+        if (landed || brokeCan) {
+            playHitSound(alreadyHit || standingKick || spinning ? 'hit-kick' : 'hit-punch');
         }
+        return landed;
     }
 
-    showPunchImpact(x, y) {
-        const flash = this.add.star(x, y, 6, 4, 14, 0xffdc83);
+    awardEnemyDefeat(enemy) {
+        const points = enemy.isCharger ? 1000 : 100;
+        this.enemyScore += points;
+        this.score += points;
+        const { x, y } = enemy.container;
+        const text = this.add.text(x, y - 112, `+${points}`, {
+            fontFamily: 'Arial Black, Arial', fontSize: enemy.isCharger ? '28px' : '22px',
+            color: '#ffdf83', stroke: '#302338', strokeThickness: 4
+        }).setOrigin(0.5).setDepth(1000);
+        this.tweens.add({
+            targets: text, y: text.y - 28, alpha: 0,
+            duration: 800, onComplete: () => text.destroy()
+        });
+    }
+
+    finishStage() {
+        const healthBonus = this.player.health * 10;
+        this.score += healthBonus;
+        this.trafficWarning.setVisible(false);
+        const width = this.cameras.main.width;
+        this.add.rectangle(width / 2, 250, 450, 224, 0x141c30, 0.94)
+            .setScrollFactor(0).setDepth(10003);
+        this.add.text(width / 2, 151, 'BLOCK CLEARED', {
+            fontFamily: 'Arial Black, Arial', fontSize: '32px', fontStyle: 'bold', color: '#ffcb76'
+        }).setOrigin(0.5, 0).setScrollFactor(0).setDepth(10004);
+        const rows = [
+            ['ENEMIES', this.enemyScore],
+            ['COMBOS', this.comboScore],
+            ['HEALTH BONUS', healthBonus],
+            ['TOTAL SCORE', this.score]
+        ];
+        rows.forEach(([label, points], index) => {
+            const y = 205 + index * 35;
+            const style = { fontFamily: 'Arial', fontSize: '21px', fontStyle: 'bold',
+                color: index === 3 ? '#ffcb76' : '#ffffff' };
+            this.add.text(width / 2 - 190, y, label, style)
+                .setScrollFactor(0).setDepth(10004);
+            this.add.text(width / 2 + 190, y, String(points), style)
+                .setOrigin(1, 0).setScrollFactor(0).setDepth(10004);
+        });
+    }
+
+    showCombo(hits) {
+        const points = hits === 3 ? 75 : 25;
+        this.comboScore += points;
+        this.score += points;
+        const { x, y } = this.player.container;
+        const text = this.add.text(x, y - 130, `${hits} HIT COMBO +${points}`, {
+            fontFamily: 'Arial', fontSize: hits === 3 ? '25px' : '18px', fontStyle: 'bold',
+            color: '#ffdf83', stroke: '#312336', strokeThickness: 5
+        }).setOrigin(0.5).setDepth(1000);
+        this.tweens.add({
+            targets: text, y: text.y - 25, alpha: 0,
+            duration: 650, onComplete: () => text.destroy()
+        });
+    }
+
+    showBlock() {
+        const { x, y } = this.player.container;
+        const text = this.add.text(x, y - 130, 'BLOCK', {
+            fontFamily: 'Arial', fontSize: '20px', fontStyle: 'bold',
+            color: '#bceaff', stroke: '#203548', strokeThickness: 4
+        }).setOrigin(0.5).setDepth(1000);
+        this.tweens.add({
+            targets: text, y: text.y - 20, alpha: 0,
+            duration: 450, onComplete: () => text.destroy()
+        });
+    }
+
+    showSpinEffect() {
+        const { x, y } = this.player.container;
+        const ring = this.add.ellipse(x, y - 16, 160, 38)
+            .setStrokeStyle(7, 0xffd47c, 0.95).setDepth(Math.round(y) + 1);
+        this.tweens.add({
+            targets: ring, scaleX: 1.9, scaleY: 2.1, alpha: 0,
+            duration: 300, onComplete: () => ring.destroy()
+        });
+    }
+
+    showPunchImpact(x, y, finisher = false) {
+        const flash = this.add.star(x, y, 6, finisher ? 7 : 4, finisher ? 25 : 14, 0xffdc83);
         flash.setStrokeStyle(2, 0xfff5d2);
         flash.setDepth(this.player.container.depth + 1);
         this.tweens.add({
@@ -785,9 +1058,30 @@ class GameScene extends Phaser.Scene {
     update(time, delta) {
         this.controls.update();
 
+        if (this.titleElements) {
+            if (this.controls.startJustPressed()) this.showLevelIntro();
+            this.controls.attackJustPressed();
+            this.controls.kickJustPressed();
+            this.controls.specialJustPressed();
+            return;
+        }
+        if (this.introRemaining > 0) {
+            this.controls.jumpJustPressed();
+            this.controls.attackJustPressed();
+            this.controls.kickJustPressed();
+            this.controls.specialJustPressed();
+            this.controls.pauseJustPressed();
+            this.introRemaining = Math.max(0, this.introRemaining - delta);
+            if (this.introRemaining === 0) {
+                this.introElements.forEach(element => element.destroy());
+                this.physics.world.resume();
+            }
+            return;
+        }
+
         const menuPressed = this.controls.pauseJustPressed(this.isGameOver);
         if (this.isGameOver) {
-            if (menuPressed) this.scene.restart();
+            if (menuPressed) this.scene.restart({ skipTitle: true });
             return;
         }
         if (menuPressed) this.togglePause();
@@ -812,7 +1106,7 @@ class GameScene extends Phaser.Scene {
             );
 
         this.updateEncounters();
-        this.updateStreetTraffic(time, delta);
+        if (this.nextEncounter > 0 && this.nextEncounter < 5) this.updateStreetTraffic(time, delta);
         this.enemies.forEach(
             enemy => {
                 if (
@@ -835,6 +1129,7 @@ class GameScene extends Phaser.Scene {
             }
         );
 
+        this.updateHealthPickups(time);
         this.updateHUD();
 
         if (this.player.health <= 0) this.showGameOver();

@@ -171,7 +171,7 @@ class Enemy {
         if (this.sprite.texture.key !== key) this.sprite.setTexture(key);
     }
 
-    takeDamage(amount, fromX, time) {
+    takeDamage(amount, fromX, time, knockback = 180) {
         if (this.isDead || this.knockdownElapsed !== null || time < this.invulnerableUntil) {
             return;
         }
@@ -182,7 +182,7 @@ class Enemy {
 
         const knockDirection = this.container.x >= fromX ? 1 : -1;
 
-        this.body.setVelocity(180 * knockDirection, 0);
+        this.body.setVelocity(knockback * knockDirection, 0);
 
         this.setPose('hurt');
         this.sprite.setTint(0xff9292);
@@ -222,7 +222,9 @@ class Enemy {
     }
 
     die() {
+        if (this.isDead) return;
         this.isDead = true;
+        this.scene.awardEnemyDefeat(this);
         this.body.setVelocity(0);
         this.body.enable = false;
 

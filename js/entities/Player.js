@@ -10,9 +10,17 @@ class Player {
         this.runSpeed = 330;
         this.facing = 1;
 
-        this.attackCooldown = 350;
-        this.lastAttackTime = -9999;
         this.isAttacking = false;
+        this.isGroundKicking = false;
+        this.isBlocking = false;
+        this.specialMeter = 0;
+        this.isSpinning = false;
+        this.specialTargets = new Set();
+        this.comboStep = 0;
+        this.comboHits = 0;
+        this.comboQueued = 0;
+        this.comboWindowRemaining = 0;
+        this.attackImpactReached = false;
         this.jumpElapsed = null;
         this.jumpHeight = 0;
         this.jumpDuration = 620;
@@ -51,12 +59,52 @@ class Player {
         );
 
         this.sprite.on('animationupdate', (animation, frame) => {
-            if (animation.key === 'isaac-punch' && frame.textureKey === 'isaac-punch-02') {
+            if (animation.key === 'isaac-spin-kick' && this.isSpinning &&
+                ['isaac-spin-right', 'isaac-spin-back', 'isaac-spin-left'].includes(frame.textureKey)) {
+                if (!this.attackImpactReached) {
+                    this.attackImpactReached = true;
+                    this.scene.showSpinEffect();
+                }
+                this.scene.tryPlayerAttack(this.specialTargets);
+                return;
+            }
+            if (animation.key === 'isaac-standing-kick' && frame.textureKey === 'isaac-kick-strike' &&
+                this.isGroundKicking && !this.attackImpactReached) {
+                this.attackImpactReached = true;
                 this.scene.tryPlayerAttack();
+                return;
+            }
+            const impact = {
+                'isaac-punch': 'isaac-punch-02',
+                'isaac-cross': 'isaac-punch-cross',
+                'isaac-finisher': 'isaac-punch-finisher'
+            }[animation.key];
+            if (impact && frame.textureKey === impact && !this.attackImpactReached) {
+                this.attackImpactReached = true;
+                if (this.scene.tryPlayerAttack()) {
+                    this.comboHits++;
+                    if (this.comboHits >= 2) this.scene.showCombo(this.comboHits);
+                } else {
+                    this.comboHits = 0;
+                }
             }
         });
-        this.sprite.on('animationcomplete-isaac-punch', () => {
+        this.sprite.on('animationcomplete', animation => {
+            if (animation.key === 'isaac-spin-kick') {
+                this.isAttacking = false;
+                this.isSpinning = false;
+                this.specialTargets.clear();
+                return;
+            }
+            if (animation.key === 'isaac-standing-kick') {
+                this.isAttacking = false;
+                this.isGroundKicking = false;
+                return;
+            }
+            if (!['isaac-punch', 'isaac-cross', 'isaac-finisher'].includes(animation.key)) return;
             this.isAttacking = false;
+            if (this.comboStep === 3) this.resetCombo();
+            else this.comboWindowRemaining = 450;
         });
 
         this.container.add([
@@ -88,6 +136,10 @@ class Player {
         }
 
         this.updateJump(delta);
+        if (!this.isAttacking && this.comboWindowRemaining > 0) {
+            this.comboWindowRemaining = Math.max(0, this.comboWindowRemaining - delta);
+            if (!this.comboWindowRemaining) this.resetCombo();
+        }
         if (this.hurtTimeRemaining > 0) {
             this.hurtTimeRemaining = Math.max(0, this.hurtTimeRemaining - delta);
             this.container.setDepth(Math.round(this.container.y));
@@ -112,20 +164,57 @@ class Player {
             movement.y * speed * 0.72
         );
 
+        if (this.isAttacking && this.comboStep > 1 && !this.attackImpactReached &&
+            this.jumpElapsed === null && !isMoving) {
+            this.body.setVelocityX(200 * this.facing);
+        }
+
         if (!this.isAttacking && Math.abs(movement.x) > 0.05) {
             this.facing = Math.sign(movement.x);
         }
 
-        if (controls.jumpJustPressed() && this.jumpElapsed === null && !this.isAttacking) {
+        const jumpPressed = controls.jumpJustPressed();
+        const punchPressed = controls.attackJustPressed();
+        const kickPressed = controls.kickJustPressed();
+        if (controls.specialJustPressed() && !this.isAttacking &&
+            this.jumpElapsed === null && this.specialMeter === 100) {
+            this.spinKick();
+        }
+        if (this.isSpinning) {
+            this.body.setVelocity(0);
+            this.sprite.setFlipX(this.facing < 0);
+            this.container.setDepth(Math.round(this.container.y));
+            return;
+        }
+        const blocking = controls.isBlocking() && this.jumpElapsed === null && !this.isAttacking;
+        if (blocking) {
+            if (!this.isBlocking) {
+                this.resetCombo();
+                this.sprite.anims.stop();
+                this.sprite.setTexture('isaac-block');
+            }
+            this.isBlocking = true;
+            this.body.setVelocity(0);
+            this.sprite.setFlipX(this.facing < 0);
+            this.container.setDepth(Math.round(this.container.y));
+            return;
+        }
+        this.isBlocking = false;
+
+        if (jumpPressed && this.jumpElapsed === null && !this.isAttacking) {
+            this.resetCombo();
             this.jumpElapsed = 0;
             this.hasJumpKicked = false;
             this.sprite.anims.stop();
             this.sprite.setTexture('isaac-jump');
         }
 
-        if (controls.attackJustPressed()) {
+        if (kickPressed && !this.isAttacking) {
+            if (this.jumpElapsed === null) this.standingKick();
+            else this.jumpKick();
+        } else if (punchPressed || (this.comboQueued && !this.isAttacking)) {
             if (this.jumpElapsed === null) {
-                this.attack(time);
+                this.attack();
             } else {
                 this.jumpKick();
             }
@@ -195,6 +284,25 @@ class Player {
         this.sprite.setTexture('isaac-jump-kick');
     }
 
+    standingKick() {
+        this.resetCombo();
+        this.isGroundKicking = true;
+        this.isAttacking = true;
+        this.sprite.anims.timeScale = 1;
+        this.sprite.play('isaac-standing-kick');
+    }
+
+    spinKick() {
+        this.resetCombo();
+        this.specialMeter = 0;
+        this.specialTargets.clear();
+        this.isSpinning = true;
+        this.isBlocking = false;
+        this.isAttacking = true;
+        this.sprite.anims.timeScale = 1;
+        this.sprite.play('isaac-spin-kick');
+    }
+
     updateMovementAnimation(
         isMoving,
         isRunning
@@ -219,25 +327,45 @@ class Player {
         this.sprite.setAngle(0);
     }
 
-    attack(time) {
-        if (
-            this.isAttacking ||
-            time - this.lastAttackTime <
-            this.attackCooldown
-        ) {
+    attack() {
+        if (this.isGroundKicking) return;
+        if (this.isAttacking) {
+            this.comboQueued = Math.min(3 - this.comboStep, this.comboQueued + 1);
             return;
         }
 
-        this.lastAttackTime = time;
+        this.comboStep++;
+        this.comboQueued = Math.max(0, this.comboQueued - 1);
+        this.comboWindowRemaining = 0;
+        this.attackImpactReached = false;
         this.isAttacking = true;
 
         this.sprite.anims.timeScale = 1;
-        this.sprite.play('isaac-punch');
+        this.sprite.play(['isaac-punch', 'isaac-cross', 'isaac-finisher'][this.comboStep - 1]);
     }
 
-    takeDamage(amount, fromX) {
+    resetCombo() {
+        this.comboStep = 0;
+        this.comboHits = 0;
+        this.comboQueued = 0;
+        this.comboWindowRemaining = 0;
+        this.attackImpactReached = false;
+    }
+
+    takeDamage(amount, fromX, blockable = true) {
         if (this.health <= 0) {
             return;
+        }
+        if (this.isSpinning && blockable) return;
+
+        if (blockable && this.isBlocking && (fromX - this.container.x) * this.facing >= 0) {
+            amount = Math.max(1, Math.ceil(amount * 0.2));
+            if (this.health > amount) {
+                this.health -= amount;
+                playHitSound('hit-punch', 0.32);
+                this.scene.showBlock();
+                return;
+            }
         }
 
         this.health = Math.max(
@@ -252,6 +380,11 @@ class Player {
                 : -1;
 
         this.hurtTimeRemaining = 240;
+        this.isBlocking = false;
+        this.isGroundKicking = false;
+        this.isSpinning = false;
+        this.specialTargets.clear();
+        this.resetCombo();
         this.isAttacking = false;
         this.kickTimeRemaining = 0;
         this.kickTargets.clear();
@@ -274,8 +407,12 @@ class Player {
     }
 
     getAttackRect() {
+        if (this.isSpinning) {
+            return new Phaser.Geom.Rectangle(this.container.x - 145, this.container.y - 50, 290, 100);
+        }
         // Match the horizontal reach of each pose on the ground plane.
-        const reach = this.kickTimeRemaining > 0 ? 90 : 103;
+        const reach = this.isGroundKicking ? 110 :
+            this.kickTimeRemaining > 0 ? 90 : [103, 103, 84, 94][this.comboStep];
         const nearEdge = 22;
         const x =
             this.container.x + (this.facing > 0 ? nearEdge : -reach);
