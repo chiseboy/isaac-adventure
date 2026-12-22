@@ -94,6 +94,13 @@ function playHitSound(name, volume = 0.85) {
     source.start();
 }
 
+function selectSoundtrack(stage) {
+    const source = stage === 3 ? 'assets/audio/neon-arcade.wav' : 'assets/audio/protovision.mp3';
+    if (soundtrack.getAttribute('src') === source) return;
+    soundtrack.pause();
+    soundtrack.src = source;
+}
+
 function startSoundtrack() {
     if (!musicEnabled || !soundtrack.paused) return;
     soundtrack.play().catch(() => {

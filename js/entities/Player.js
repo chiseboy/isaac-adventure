@@ -32,7 +32,7 @@ class Player {
         this.baseSpriteHeight = 182;
         this.movementDisplayScale = 1.875;
 
-        this.container = scene.add.container(x, y);
+        this.container = scene.add.container(x, y).setDepth(Math.round(y));
         this.container.setSize(52, 90);
 
         // Idle, walk, and punch sprites share a rendered foot baseline at y = 23.
@@ -59,6 +59,12 @@ class Player {
         );
 
         this.sprite.on('animationupdate', (animation, frame) => {
+            if (animation.key === 'isaac-victory') {
+                const airborne = frame.textureKey === 'isaac-victory-jump';
+                this.shadow.setScale(airborne ? 0.75 : 1);
+                this.shadow.setAlpha(airborne ? 0.18 : 0.28);
+                return;
+            }
             if (animation.key === 'isaac-spin-kick' && this.isSpinning &&
                 ['isaac-spin-right', 'isaac-spin-back', 'isaac-spin-left'].includes(frame.textureKey)) {
                 if (!this.attackImpactReached) {
@@ -301,6 +307,21 @@ class Player {
         this.isAttacking = true;
         this.sprite.anims.timeScale = 1;
         this.sprite.play('isaac-spin-kick');
+    }
+
+    celebrate() {
+        this.resetCombo();
+        this.resetJump();
+        this.hurtTimeRemaining = 0;
+        this.isGroundKicking = false;
+        this.isSpinning = false;
+        this.isBlocking = false;
+        this.specialTargets.clear();
+        this.body.setVelocity(0);
+        this.sprite.setFlipX(false);
+        this.sprite.setAngle(0);
+        this.sprite.anims.timeScale = 1;
+        this.sprite.play('isaac-victory');
     }
 
     updateMovementAnimation(
