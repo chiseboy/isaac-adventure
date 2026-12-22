@@ -1,0 +1,65 @@
+name: Deploy Isaac's Adventure
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: dreamhost-game
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out game
+        uses: actions/checkout@v4
+
+      - name: Validate game files
+        run: |
+          test -f index.html
+          test -d assets
+          test -d css
+          test -d js
+          find js -type f -name '*.js' -print0 | xargs -0 -n 1 node --check
+
+      - name: Deploy over SSH
+        shell: bash
+        env:
+          DREAMHOST_TARGET: ${{ secrets.DREAMHOST_TARGET }}
+          DREAMHOST_SSH_KEY: ${{ secrets.DREAMHOST_SSH_KEY }}
+          DREAMHOST_KNOWN_HOSTS: ${{ secrets.DREAMHOST_KNOWN_HOSTS }}
+        run: |
+          set -euo pipefail
+
+          for setting in DREAMHOST_TARGET DREAMHOST_SSH_KEY DREAMHOST_KNOWN_HOSTS; do
+            if [[ -z "${!setting}" ]]; then
+              echo "::error::Set $setting in the repository's Actions secrets."
+              exit 1
+            fi
+          done
+
+          # Validate the destination before using it in a remote shell command.
+          destination="${DREAMHOST_TARGET%%:*}"
+          web_root="${DREAMHOST_TARGET#*:}"
+          [[ "$destination" =~ ^[a-zA-Z0-9_-]+@[a-zA-Z0-9.-]+$ ]]
+          [[ "$web_root" =~ ^/[a-zA-Z0-9._/-]+$ ]]
+          [[ "$web_root" != "/" && "$web_root" != *..* ]]
+
+          ssh_dir="$(mktemp -d)"
+          trap 'rm -rf "$ssh_dir"' EXIT
+          install -m 600 /dev/null "$ssh_dir/deploy_key"
+          printf '%s\n' "$DREAMHOST_SSH_KEY" > "$ssh_dir/deploy_key"
+          printf '%s\n' "$DREAMHOST_KNOWN_HOSTS" > "$ssh_dir/known_hosts"
+
+          ssh_command="ssh -i $ssh_dir/deploy_key -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile=$ssh_dir/known_hosts"
+          $ssh_command "$destination" "test -d '$web_root' && test -w '$web_root'"
+
+          rsync -az --delay-updates --exclude='.DS_Store' \
+            -e "$ssh_command" \
+            index.html css js assets \
+            "$destination:${web_root%/}/"
