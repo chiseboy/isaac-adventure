@@ -48,7 +48,12 @@ jobs:
           web_root="${DREAMHOST_TARGET#*:}"
           [[ "$destination" =~ ^[a-zA-Z0-9_-]+@[a-zA-Z0-9.-]+$ ]]
           [[ "$web_root" =~ ^/[a-zA-Z0-9._/-]+$ ]]
-          [[ "$web_root" != "/" && "$web_root" != *..* ]]
+          web_root="${web_root%/}"
+          expected_root="/home/${destination%@*}/chrischuzles.com/isaacsadventure"
+          if [[ "$web_root" != "$expected_root" ]]; then
+            echo "::error::Deployment is restricted to the Isaac Adventure subdirectory."
+            exit 1
+          fi
 
           ssh_dir="$(mktemp -d)"
           trap 'rm -rf "$ssh_dir"' EXIT
@@ -57,9 +62,9 @@ jobs:
           printf '%s\n' "$DREAMHOST_KNOWN_HOSTS" > "$ssh_dir/known_hosts"
 
           ssh_command="ssh -i $ssh_dir/deploy_key -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile=$ssh_dir/known_hosts"
-          $ssh_command "$destination" "test -d '$web_root' && test -w '$web_root'"
+          $ssh_command "$destination" "test -d '$web_root' && test ! -L '$web_root' && test -w '$web_root'"
 
           rsync -az --delay-updates --exclude='.DS_Store' \
             -e "$ssh_command" \
             index.html css js assets \
-            "$destination:${web_root%/}/"
+            "$destination:$web_root/"
