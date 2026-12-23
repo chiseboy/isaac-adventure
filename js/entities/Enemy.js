@@ -234,7 +234,7 @@ class Enemy {
         if (this.sprite.anims.isPlaying) this.sprite.anims.stop();
         if (this.sprite.texture.key !== key || this.sprite.frame.name !== '__BASE') {
             this.sprite.setTexture(key, '__BASE');
-            const downScale = this.isCaptain ? 1.27 : this.isSlammer ? 1.12 : 1;
+            const downScale = this.isCharger ? 1.27 : this.isSlammer ? 1.12 : 1;
             const size = this.normalSize * (pose === 'down' ? downScale : 1);
             this.sprite.setDisplaySize(size, size);
         }
@@ -306,12 +306,12 @@ class Enemy {
             this.sprite.setAngle(angle);
             this.sprite.setPosition(-80 * Math.sin(radians), 38 - 22 * tilt);
         }
-        this.shadow.setScale(1 + (this.isCaptain || this.isSlammer ? 2.4 : 1.7) * tilt, 1 + 0.5 * tilt);
+        this.shadow.setScale(1 + (this.isBoss ? 2.4 : 1.7) * tilt, 1 + 0.5 * tilt);
     }
 
     keepFallInsideArena() {
         const right = this.scene.encounterBounds?.right ?? this.scene.worldWidth;
-        const margin = this.isCaptain || this.isSlammer ? 128 : 95;
+        const margin = this.isBoss ? 128 : 95;
         this.container.x = Phaser.Math.Clamp(this.container.x, margin,
             Math.min(this.scene.worldWidth - margin, right - (margin - 83)));
     }
