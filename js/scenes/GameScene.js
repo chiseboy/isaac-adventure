@@ -4,6 +4,7 @@ class GameScene extends Phaser.Scene {
 
         this.worldWidth = 4200;
         this.worldHeight = 720;
+        this.stageNames = ['THE NEIGHBORHOOD', 'THE SCHOOLYARD', 'NEON ARCADE', 'CONSTRUCTION ZONE', 'CARNIVAL CHAOS'];
 
         this.walkTop = 410;
         this.walkBottom = 650;
@@ -13,6 +14,15 @@ class GameScene extends Phaser.Scene {
 
     preload() {
         this.load.image('title-art', 'assets/background/title-art.jpg');
+        for (const scene of ['construction', 'carnival']) {
+            for (let section = 1; section <= 3; section++) {
+                const key = `${scene}-${section}`;
+                this.load.image(key, `assets/background/${key}.jpg`);
+            }
+        }
+        for (const hazard of ['forklift', 'bumper-car']) {
+            this.load.image(hazard, `assets/sprites/${hazard}.png`);
+        }
         this.load.image('moving-cloud', 'assets/background/moving-cloud.png');
         this.load.image('neon-arcade', 'assets/background/neon-arcade.jpg');
         this.load.image('arcade-entrance', 'assets/background/arcade-entrance.jpg');
@@ -27,18 +37,18 @@ class GameScene extends Phaser.Scene {
             this.load.image(`tree-${type}`, `assets/background/tree-${type}.png`);
         }
         this.load.image('white-outback', 'assets/sprites/white-outback.png');
-        for (const prop of ['trash-can', 'trash-can-broken', 'health-pizza', 'arcade-cabinet', 'arcade-cabinet-broken']) {
+        for (const prop of ['trash-can', 'trash-can-broken', 'health-pizza', 'arcade-cabinet', 'arcade-cabinet-broken', 'construction-crate', 'construction-crate-broken', 'carnival-booth', 'carnival-booth-broken']) {
             this.load.image(prop, `assets/sprites/${prop}.png`);
         }
 
-        for (const type of ['punk', 'skater', 'rusher', 'sprinter', 'guard', 'captain', 'rival', 'brawler', 'highscorer']) {
+        for (const type of ['punk', 'skater', 'rusher', 'sprinter', 'guard', 'captain', 'rival', 'brawler', 'highscorer', 'worker', 'hardhat', 'foreman', 'jester', 'strongman', 'ringmaster']) {
             for (const pose of ['idle', 'walk-01', 'walk-02', 'windup', 'strike', 'hurt']) {
                 const key = `${type}-${pose}`;
                 this.load.image(key, `assets/sprites/${key}.png`);
             }
         }
 
-        for (const type of ['rusher', 'captain', 'highscorer']) {
+        for (const type of ['rusher', 'captain', 'highscorer', 'foreman', 'ringmaster']) {
             this.load.image(`${type}-down`, `assets/sprites/${type}-down.png`);
         }
 
@@ -106,9 +116,10 @@ class GameScene extends Phaser.Scene {
     }
 
     create(data = {}) {
-        this.stage = [1, 2, 3].includes(data.stage) ? data.stage : 1;
+        this.stage = Number.isInteger(data.stage) && data.stage >= 1 && data.stage <= this.stageNames.length ? data.stage : 1;
         this.walkTop = this.stage === 2 ? 430 : 410;
         this.parkedVehicles = [];
+        this.jugglingBalls = [];
         this.stageStartScore = data.score ?? 0;
         this.stageStartHealth = data.health ?? 100;
         this.stageStartSpecial = data.special ?? 0;
@@ -126,7 +137,9 @@ class GameScene extends Phaser.Scene {
             this.walkBottom - this.walkTop
         );
 
-        if (this.stage === 3) this.drawArcade();
+        if (this.stage === 5) this.drawCarnival();
+        else if (this.stage === 4) this.drawConstruction();
+        else if (this.stage === 3) this.drawArcade();
         else {
             if (this.stage === 2) this.drawSchool();
             else this.drawNeighborhood();
@@ -212,15 +225,12 @@ class GameScene extends Phaser.Scene {
         const heading = this.add.text(84, 374, 'SELECT STAGE', {
             fontFamily: 'Arial Black, Arial', fontSize: '21px', fontStyle: 'bold', color: '#f4e9de'
         });
-        this.titleStageOptions = [
-            '1  THE NEIGHBORHOOD',
-            '2  THE SCHOOLYARD',
-            '3  NEON ARCADE'
-        ].map((label, index) => {
+        this.titleStageOptions = this.stageNames.map((name, index) => {
+            const label = `${index + 1}  ${name}`;
             const stage = index + 1;
-            const y = 408 + index * 62;
-            const button = this.add.rectangle(82, y, 385, 52, 0x263049).setOrigin(0);
-            const text = this.add.text(274, y + 26, label, {
+            const y = 398 + index * 47;
+            const button = this.add.rectangle(82, y, 385, 40, 0x263049).setOrigin(0);
+            const text = this.add.text(274, y + 20, label, {
                 fontFamily: 'Arial Black, Arial', fontSize: '23px', fontStyle: 'bold', color: '#f4e9de'
             }).setOrigin(0.5);
             button.setInteractive({ useHandCursor: true })
@@ -228,7 +238,7 @@ class GameScene extends Phaser.Scene {
                 .on('pointerup', () => this.startSelectedStage(stage));
             return { button, text };
         });
-        const controls = this.add.text(84, 604, '↑ / ↓ or D-pad · Enter / Start / A', {
+        const controls = this.add.text(84, 642, '↑ / ↓ or D-pad · Enter / Start / A', {
             fontFamily: 'Arial', fontSize: '20px', color: '#f4e9de'
         });
         this.titleElements = [art, name, subtitle, heading,
@@ -265,20 +275,23 @@ class GameScene extends Phaser.Scene {
         const panel = this.arcadePanel(width / 2 - 342, 230, 684, school ? 190 : 166, 0xffcb76);
         const stage = this.arcadeText(width / 2, 244, `STAGE ${this.stage}`, '23px', '#ffcb76').setOrigin(0.5, 0);
         const name = this.arcadeText(width / 2, 279,
-            school ? 'ROBERTO G. SÁNCHEZ\nELEMENTARY SCHOOL' :
-                this.stage === 3 ? 'NEON ARCADE' : 'THE NEIGHBORHOOD',
+            school ? 'ROBERTO G. SÁNCHEZ\nELEMENTARY SCHOOL' : this.stageNames[this.stage - 1],
             school ? '32px' : '48px').setOrigin(0.5, 0).setAlign('center');
         const objective = this.arcadeText(width / 2, school ? 372 : 348,
-            school ? 'GET READY · HEAD RIGHT TO CLEAR THE CAMPUS →' :
-                this.stage === 3 ? 'GET READY · BEAT THE HIGH SCORER →' :
-                    'GET READY · HEAD RIGHT TO CLEAR THE BLOCK →', '21px', '#bfd4e7').setOrigin(0.5, 0);
+            [
+                'GET READY · HEAD RIGHT TO CLEAR THE BLOCK →',
+                'GET READY · HEAD RIGHT TO CLEAR THE CAMPUS →',
+                'GET READY · BEAT THE HIGH SCORER →',
+                'WATCH FOR FORKLIFTS · BEAT THE FOREMAN →',
+                'DODGE THE BUMPER CARS · BEAT THE RINGMASTER →'
+            ][this.stage - 1], '21px', '#bfd4e7').setOrigin(0.5, 0);
         this.introElements = [panel, stage, name, objective];
         this.introElements.forEach((element, index) => element.setScrollFactor(0).setDepth(30000 + index));
         startSoundtrack();
     }
 
     createAnimations() {
-        for (const type of ['punk', 'skater', 'rusher', 'sprinter', 'guard', 'captain', 'rival', 'brawler', 'highscorer']) {
+        for (const type of ['punk', 'skater', 'rusher', 'sprinter', 'guard', 'captain', 'rival', 'brawler', 'highscorer', 'worker', 'hardhat', 'foreman', 'jester', 'strongman', 'ringmaster']) {
             this.anims.create({
                 key: `${type}-walk`,
                 frames: ['walk-01', 'idle', 'walk-02', 'idle'].map(
@@ -426,14 +439,14 @@ class GameScene extends Phaser.Scene {
         if (this.encounterBounds && this.nextEncounter !== 4) this.setEncounterBoundary(null);
         const { x, y } = this.player.container;
         const lane = offset => Phaser.Math.Clamp(y + offset, this.walkTop + 20, this.walkBottom - 20);
-        const quick = ['punk', 'sprinter', 'rival'][this.stage - 1];
-        const heavy = ['skater', 'guard', 'brawler'][this.stage - 1];
+        const quick = ['punk', 'sprinter', 'rival', 'worker', 'jester'][this.stage - 1];
+        const heavy = ['skater', 'guard', 'brawler', 'hardhat', 'strongman'][this.stage - 1];
         let stopAt = null;
         switch (this.nextEncounter) {
             case 0:
                 if (x < 760) return;
                 this.spawnRival(1, 520, { type: quick });
-                if (this.stage === 3) this.spawnRival(-1, 590, { type: heavy });
+                if (this.stage >= 3) this.spawnRival(-1, 590, { type: heavy });
                 stopAt = 1180;
                 break;
             case 1:
@@ -449,12 +462,12 @@ class GameScene extends Phaser.Scene {
                 this.spawnRival(1, lane(-38), { flankSide: 1, type: quick });
                 this.spawnRival(1, lane(55), { flankSide: 1, type: heavy }, 150);
                 if (this.stage >= 2) this.spawnRival(-1, lane(-55), { flankSide: -1, type: quick }, 155);
-                if (this.stage === 3) this.spawnRival(1, lane(5), { type: heavy }, 280);
+                if (this.stage >= 3) this.spawnRival(1, lane(5), { type: heavy }, 280);
                 stopAt = 2830;
                 break;
             case 3:
                 if (x < 3100 || this.traffic.car) return;
-                this.spawnRival(1, 540, { type: ['rusher', 'captain', 'highscorer'][this.stage - 1] });
+                this.spawnRival(1, 540, { type: ['rusher', 'captain', 'highscorer', 'foreman', 'ringmaster'][this.stage - 1] });
                 stopAt = 3820;
                 break;
             case 4:
@@ -749,6 +762,52 @@ class GameScene extends Phaser.Scene {
 
     }
 
+    drawConstruction() {
+        this.drawStagePanorama('construction', 430);
+        const ground = this.add.graphics().setDepth(-100);
+        ground.fillStyle(0x805036).fillRect(0, 430, this.worldWidth, 290);
+        ground.fillStyle(0xa2734c).fillRect(0, 465, this.worldWidth, 196);
+        ground.fillStyle(0x8d5e40).fillRect(0, 661, this.worldWidth, 59);
+        ground.lineStyle(4, 0xd4b77a, 0.55).lineBetween(0, 465, this.worldWidth, 465);
+        ground.lineBetween(0, 661, this.worldWidth, 661);
+        for (let x = 0; x < this.worldWidth; x += 31) {
+            const y = 442 + (x * 17 % 269);
+            ground.fillStyle(0x544c40, 0.28).fillEllipse(x, y, 5 + x % 10, 3);
+            ground.fillStyle(0xc5a27b, 0.24).fillEllipse(x + 14, 445 + (x * 23 % 266), 9, 3);
+        }
+        for (let x = 40; x < this.worldWidth; x += 185) {
+            ground.lineStyle(3, 0x4b433b, 0.2).lineBetween(x, 511, x + 58, 517);
+            ground.lineBetween(x + 30, 615, x + 94, 621);
+        }
+    }
+
+    drawCarnival() {
+        this.drawStagePanorama('carnival', 440);
+        const pavement = this.add.graphics().setDepth(-100);
+        pavement.fillStyle(0x34304c).fillRect(0, 440, this.worldWidth, 280);
+        pavement.fillStyle(0x403957).fillRect(0, 440, this.worldWidth, 34);
+        pavement.fillStyle(0x2d2a41).fillRect(0, 660, this.worldWidth, 60);
+        pavement.lineStyle(3, 0x73648c, 0.5).lineBetween(0, 474, this.worldWidth, 474);
+        pavement.lineBetween(0, 660, this.worldWidth, 660);
+        for (let y = 480; y < 720; y += 38) {
+            for (let x = -(y % 76 === 0 ? 48 : 0); x < this.worldWidth; x += 96) {
+                pavement.lineStyle(1, 0x1d1c32, 0.38).strokeRect(x, y, 96, 38);
+            }
+        }
+        for (let x = 140; x < this.worldWidth; x += 490) {
+            pavement.fillStyle(0xc74e82, 0.09).fillEllipse(x, 495, 260, 78);
+            pavement.fillStyle(0x47bfd3, 0.10).fillEllipse(x + 220, 492, 205, 63);
+        }
+    }
+
+    drawStagePanorama(prefix, height) {
+        const width = this.worldWidth / 3;
+        for (let i = 0; i < 3; i++) {
+            this.add.image(i * width, 0, `${prefix}-${i + 1}`)
+                .setOrigin(0).setDisplaySize(width, height).setDepth(-101);
+        }
+    }
+
     createSkyMotion() {
         this.cloudPeriod = this.cameras.main.width + 420;
         this.cloudDrift = 0;
@@ -830,24 +889,27 @@ class GameScene extends Phaser.Scene {
     }
 
     createBreakables() {
-        const arcade = this.stage === 3;
-        const locations = arcade ? [
+        const styles = {
+            3: { key: 'arcade-cabinet', width: 132, height: 200, brokenWidth: 150, brokenHeight: 145 },
+            4: { key: 'construction-crate', width: 122, height: 105, brokenWidth: 135, brokenHeight: 66 },
+            5: { key: 'carnival-booth', width: 182, height: 200, brokenWidth: 175, brokenHeight: 112 }
+        };
+        const themed = styles[this.stage];
+        const style = themed || { key: 'trash-can', width: 60, height: 78, brokenWidth: 100, brokenHeight: 45 };
+        const locations = themed ? [
             [650, 445], [1210, 445], [1850, 445], [2500, 445], [2970, 445]
         ] : this.stage === 2 ? [
             [735, 452], [1340, 450], [2110, 615], [2960, 450]
         ] : [
-            [610, 450],
-            [1230, 458],
-            [2180, 450],
-            [3010, 458]
+            [610, 450], [1230, 458], [2180, 450], [3010, 458]
         ];
         this.trashCans = locations.map(([x, y], index) => {
-            const shadow = arcade ? this.add.ellipse(x, y + 20, 112, 28, 0x080615, 0.55)
+            const shadow = themed ? this.add.ellipse(x, y + 20, style.width * 0.85, 28, 0x080615, 0.55)
                 .setDepth(y - 1) : null;
-            const sprite = this.add.image(x, y + 23, arcade ? 'arcade-cabinet' : 'trash-can').setOrigin(0.5, 1);
-            sprite.setScale(Math.min((arcade ? 132 : 60) / sprite.width, (arcade ? 200 : 78) / sprite.height)).setDepth(y);
-            return { x, y, sprite, shadow, broken: false, pickup: null, arcade,
-                pickupKind: arcade && index % 2 === 1 ? 'points' : 'health' };
+            const sprite = this.add.image(x, y + 23, style.key).setOrigin(0.5, 1);
+            sprite.setScale(Math.min(style.width / sprite.width, style.height / sprite.height)).setDepth(y);
+            return { x, y, sprite, shadow, style, broken: false, pickup: null,
+                pickupKind: themed && index % 2 === 1 ? 'points' : 'health' };
         });
     }
 
@@ -855,15 +917,15 @@ class GameScene extends Phaser.Scene {
         let brokeCan = false;
         for (const can of this.trashCans) {
             if (can.broken) continue;
-            const width = can.arcade ? can.sprite.displayWidth * 0.86 : 52;
+            const width = can.style.key === 'trash-can' ? 52 : can.sprite.displayWidth * 0.86;
             const bounds = new Phaser.Geom.Rectangle(can.x - width / 2, can.y - 35, width, 70);
             if (!Phaser.Geom.Intersects.RectangleToRectangle(attackRect, bounds)) continue;
 
             can.broken = true;
             brokeCan = true;
-            can.sprite.setTexture(can.arcade ? 'arcade-cabinet-broken' : 'trash-can-broken');
-            can.sprite.setScale(Math.min((can.arcade ? 150 : 100) / can.sprite.width,
-                (can.arcade ? 145 : 45) / can.sprite.height));
+            can.sprite.setTexture(`${can.style.key}-broken`);
+            can.sprite.setScale(Math.min(can.style.brokenWidth / can.sprite.width,
+                can.style.brokenHeight / can.sprite.height));
             if (can.shadow) can.shadow.setScale(1.2, 0.8);
             this.showPunchImpact(can.x, can.y - 18);
 
@@ -909,10 +971,15 @@ class GameScene extends Phaser.Scene {
     }
 
     createStreetTraffic() {
-        this.traffic = { car: null, direction: 1, width: 460, wait: 8500, hitTargets: new Set() };
+        const hazards = {
+            1: { texture: 'white-outback', width: 460, speed: 510, damage: 18, enemyDamage: 30, label: 'CAR COMING' },
+            4: { texture: 'forklift', width: 350, speed: 395, damage: 22, enemyDamage: 36, label: 'FORKLIFT!' },
+            5: { texture: 'bumper-car', width: 230, speed: 560, damage: 19, enemyDamage: 32, label: 'BUMPER CAR!' }
+        };
+        this.traffic = { car: null, direction: 1, wait: 8500, hitTargets: new Set(), ...hazards[this.stage] };
         const panel = this.arcadePanel(0, 0, 246, 48, 0xff7b57);
         this.trafficArrow = this.arcadeText(26, 24, '◀', '28px', '#ffca74').setOrigin(0.5);
-        this.trafficLabel = this.arcadeText(139, 24, 'CAR COMING', '25px', '#fff3dc').setOrigin(0.5);
+        this.trafficLabel = this.arcadeText(139, 24, this.traffic.label || 'CAR COMING', '25px', '#fff3dc').setOrigin(0.5);
         this.trafficWarning = this.add.container(18, 626, [panel, this.trafficArrow, this.trafficLabel])
             .setScrollFactor(0, 0, true).setDepth(10005).setVisible(false);
     }
@@ -936,7 +1003,7 @@ class GameScene extends Phaser.Scene {
             if (traffic.wait > 0) return;
 
             const shadow = this.add.ellipse(0, 5, traffic.width * 0.88, 36, 0x000000, 0.25);
-            const wagon = this.add.image(0, 10, 'white-outback').setOrigin(0.5, 1);
+            const wagon = this.add.image(0, 10, traffic.texture).setOrigin(0.5, 1);
             wagon.setScale(traffic.width / wagon.width).setFlipX(!fromLeft);
             traffic.car = this.add.container(fromLeft ? left - offscreen : right + offscreen,
                 lane + 23, [shadow, wagon]).setDepth(lane + 0.5);
@@ -946,7 +1013,7 @@ class GameScene extends Phaser.Scene {
         }
 
         const previousX = traffic.car.x;
-        traffic.car.x += traffic.direction * 510 * delta / 1000;
+        traffic.car.x += traffic.direction * traffic.speed * delta / 1000;
         const player = this.player;
         // Check the moving front bumper so a well-timed jump can clear the strike.
         const bumperOffset = traffic.width * 0.45 * traffic.direction;
@@ -962,7 +1029,7 @@ class GameScene extends Phaser.Scene {
         let carHit = false;
         if (player.jumpHeight < 46 && touchesBumper(player)) {
             traffic.hitTargets.add(player);
-            player.takeDamage(18, player.container.x - traffic.direction, false);
+            player.takeDamage(traffic.damage, player.container.x - traffic.direction, false);
             camera.shake(110, 0.005);
             carHit = true;
         }
@@ -971,7 +1038,7 @@ class GameScene extends Phaser.Scene {
             if (enemy.isDead || enemy.knockdownElapsed !== null || !touchesBumper(enemy)) continue;
             traffic.hitTargets.add(enemy);
             const previousHealth = enemy.health;
-            enemy.takeDamage(30, enemy.container.x - traffic.direction, time);
+            enemy.takeDamage(traffic.enemyDamage, enemy.container.x - traffic.direction, time);
             if (enemy.health < previousHealth) carHit = true;
         }
         if (carHit) playHitSound('hit-car', 0.74);
@@ -1081,8 +1148,8 @@ class GameScene extends Phaser.Scene {
         const x = this.cameras.main.width - 350 - 18;
         this.arcadePanel(x, 18, 350, 104, 0xf18a57);
         this.hudPortrait(`${this.boss.type}-idle`,
-            this.boss.isSlammer ? [175, 52, 145, 145] : this.boss.isCaptain ? [175, 60, 140, 140] : [180, 92, 138, 138], x + 300, 67, 68, 0xf18a57);
-        this.arcadeText(x + 16, 27, this.boss.isSlammer ? 'HIGH SCORER' : this.boss.type.toUpperCase(), '26px');
+            this.boss.type === 'foreman' ? [160, 47, 165, 165] : this.boss.type === 'ringmaster' ? [175, 86, 150, 150] : this.boss.isSlammer ? [175, 52, 145, 145] : this.boss.isCaptain ? [175, 60, 140, 140] : [180, 92, 138, 138], x + 300, 67, 68, 0xf18a57);
+        this.arcadeText(x + 16, 27, this.boss.displayName, '26px');
         this.bossHealthText = this.arcadeText(x + 252, 53, String(this.boss.health), '19px', '#ffb28c')
             .setOrigin(1, 0);
         this.bossHealthBar = this.arcadeMeter(x + 16, 58, 192, 19, 0xf18a57, 11);
@@ -1196,7 +1263,7 @@ class GameScene extends Phaser.Scene {
     }
 
     awardEnemyDefeat(enemy) {
-        const points = { rusher: 1000, captain: 1800, sprinter: 150, guard: 200, rival: 225, brawler: 300, highscorer: 2800 }[enemy.type] ?? 100;
+        const points = { rusher: 1000, captain: 1800, sprinter: 150, guard: 200, rival: 225, brawler: 300, highscorer: 2800, worker: 300, hardhat: 400, foreman: 3800, jester: 350, strongman: 450, ringmaster: 5000 }[enemy.type] ?? 100;
         this.enemyScore += points;
         this.score += points;
         const { x, y } = enemy.container;
@@ -1229,17 +1296,17 @@ class GameScene extends Phaser.Scene {
         this.trafficWarning.setVisible(false);
         this.updateHUD();
         const width = this.cameras.main.width;
-        const school = this.stage === 2;
-        const arcade = this.stage === 3;
-        this.arcadePanel(width / 2 - 240, 138, 480, arcade ? 342 : school ? 307 : 272, 0xffcb76, 10003);
-        this.arcadeText(width / 2, 148, arcade ? 'ARCADE CLEARED' : school ? 'CAMPUS CLEARED' : 'BLOCK CLEARED', '36px', '#ffcb76', 10004)
+        const bonusStage = this.stage >= 3;
+        const finalStage = this.stage === this.stageNames.length;
+        this.arcadePanel(width / 2 - 240, 138, 480, bonusStage ? 342 : this.stage === 2 ? 307 : 272, 0xffcb76, 10003);
+        this.arcadeText(width / 2, 148, ['BLOCK CLEARED', 'CAMPUS CLEARED', 'ARCADE CLEARED', 'SITE CLEARED', 'CARNIVAL CLEARED'][this.stage - 1], '36px', '#ffcb76', 10004)
             .setOrigin(0.5, 0);
         const rows = [
             ['ENEMIES', this.enemyScore],
             ['COMBOS', this.comboScore],
             ['HEALTH BONUS', healthBonus]
         ];
-        if (arcade) rows.push(['BONUS PICKUPS', this.bonusScore]);
+        if (bonusStage) rows.push(['BONUS PICKUPS', this.bonusScore]);
         if (this.stage > 1) rows.push(['PREVIOUS SCORE', this.stageStartScore]);
         rows.push(['TOTAL SCORE', this.score]);
         rows.forEach(([label, points], index) => {
@@ -1249,8 +1316,8 @@ class GameScene extends Phaser.Scene {
             this.arcadeText(width / 2 + 200, y, String(points), '24px', color, 10004)
                 .setOrigin(1, 0);
         });
-        this.arcadeText(width / 2, arcade ? 447 : school ? 412 : 377,
-            arcade ? 'PRESS START / R FOR A NEW GAME' : `PRESS START / R FOR STAGE ${this.stage + 1}`, '18px', '#bfd4e7', 10004)
+        this.arcadeText(width / 2, bonusStage ? 447 : this.stage === 2 ? 412 : 377,
+            finalStage ? 'PRESS START / R FOR A NEW GAME' : `PRESS START / R FOR STAGE ${this.stage + 1}`, '18px', '#bfd4e7', 10004)
             .setOrigin(0.5, 0);
     }
 
@@ -1291,8 +1358,41 @@ class GameScene extends Phaser.Scene {
         });
     }
 
-    showSlamImpact(x, y) {
-        const ring = this.add.ellipse(x, y, 100, 78, 0xff884c, 0.15)
+    throwJugglingBall(enemy, player) {
+        const x = enemy.container.x + enemy.facing * 38;
+        const y = enemy.container.y;
+        const dx = player.container.x - x;
+        const dy = player.container.y - y;
+        const distance = Math.hypot(dx, dy) || 1;
+        const sprite = this.add.circle(x, y - 38, 12, 0xffcd49)
+            .setStrokeStyle(3, 0xe74a8c).setDepth(y + 1);
+        this.jugglingBalls.push({ sprite, x, y, vx: dx / distance * 385, vy: dy / distance * 385, elapsed: 0 });
+    }
+
+    updateJugglingBalls(delta) {
+        const player = this.player;
+        for (let i = this.jugglingBalls.length - 1; i >= 0; i--) {
+            const ball = this.jugglingBalls[i];
+            ball.elapsed += delta;
+            ball.x += ball.vx * delta / 1000;
+            ball.y += ball.vy * delta / 1000;
+            ball.sprite.setPosition(ball.x, ball.y - 38 - Math.sin(Math.min(1, ball.elapsed / 700) * Math.PI) * 18)
+                .setDepth(Math.round(ball.y) + 1);
+            const nearPlayer = Math.abs(ball.x - player.container.x) <= 28 &&
+                Math.abs(ball.y - player.container.y) <= 25;
+            if (nearPlayer && player.jumpHeight < 35) {
+                player.takeDamage(13, ball.x);
+                ball.sprite.destroy();
+                this.jugglingBalls.splice(i, 1);
+            } else if (ball.elapsed >= 780 || ball.x < 0 || ball.x > this.worldWidth) {
+                ball.sprite.destroy();
+                this.jugglingBalls.splice(i, 1);
+            }
+        }
+    }
+
+    showSlamImpact(x, y, radius = 126) {
+        const ring = this.add.ellipse(x, y, radius * 0.79, radius * 0.62, 0xff884c, 0.15)
             .setStrokeStyle(6, 0xffad66, 0.9).setDepth(Math.round(y));
         this.tweens.add({
             targets: ring, scaleX: 2.6, scaleY: 2.6, alpha: 0,
@@ -1373,7 +1473,7 @@ class GameScene extends Phaser.Scene {
                 this.victoryRemaining = Math.max(0, this.victoryRemaining - delta);
                 if (this.victoryRemaining === 0) this.finishStage();
             } else if (menuPressed) {
-                if (this.stage < 3) {
+                if (this.stage < this.stageNames.length) {
                     this.scene.restart({
                         skipTitle: true, stage: this.stage + 1, score: this.score,
                         health: Math.min(100, this.player.health + 30),
@@ -1398,7 +1498,7 @@ class GameScene extends Phaser.Scene {
             return;
         }
 
-        if (this.stage !== 3) this.updateSkyMotion(delta);
+        if (this.stage <= 2) this.updateSkyMotion(delta);
         this.player.update(
             this.controls,
             time,
@@ -1418,7 +1518,7 @@ class GameScene extends Phaser.Scene {
             this.updateHUD();
             return;
         }
-        if (this.stage === 1 && this.nextEncounter > 0 && this.nextEncounter < 5) this.updateStreetTraffic(time, delta);
+        if (this.traffic.texture && this.nextEncounter > 0 && this.nextEncounter < 5) this.updateStreetTraffic(time, delta);
         this.enemies.forEach(
             enemy => {
                 if (
@@ -1441,6 +1541,7 @@ class GameScene extends Phaser.Scene {
             }
         );
 
+        if (this.jugglingBalls.length) this.updateJugglingBalls(delta);
         this.updateHealthPickups(time);
         this.updateHUD();
 
