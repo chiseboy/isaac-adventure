@@ -13,7 +13,7 @@
 
     <link
         rel="stylesheet"
-        href="css/game.css?v=5"
+        href="css/game.css?v=6"
     >
 </head>
 
@@ -21,7 +21,19 @@
 
 <div id="game-shell">
 
-    <div id="game"></div>
+    <div id="game">
+        <div id="touch" aria-label="Touch controls">
+            <div id="stick" aria-label="Move, drag to edge to run"><span></span></div>
+            <div id="actions">
+                <button data-action="block">Block</button>
+                <button data-action="jump">Jump</button>
+                <button data-action="special">Special</button>
+                <button data-action="kick">Kick</button>
+                <button data-action="attack">Punch</button>
+            </div>
+            <button data-action="pause">Pause</button>
+        </div>
+    </div>
 
     <div id="help">
         <strong>Keyboard:</strong>
@@ -31,8 +43,8 @@
 
         <strong>Gamepad:</strong>
         Left Stick / D-pad move · A/Cross jump · X/Square punch / combo · Y/Triangle kick · LB/L1 block · RB/R1 special · B/Circle run · Start pause
-        <button id="music-toggle" type="button">Play music</button>
     </div>
+    <button id="music-toggle" type="button">Play music</button>
 
     <audio id="soundtrack" src="assets/audio/protovision.mp3" loop preload="none"></audio>
 </div>
@@ -41,13 +53,13 @@
     src="https://cdn.jsdelivr.net/npm/phaser@3.90.0/dist/phaser.min.js">
 </script>
 
-<script src="js/input/controls.js?v=7"></script>
+<script src="js/input/controls.js?v=8"></script>
 
 <script src="js/entities/Player.js?v=10"></script>
 
 <script src="js/entities/Enemy.js?v=20"></script>
 
-<script src="js/scenes/GameScene.js?v=36"></script>
+<script src="js/scenes/GameScene.js?v=37"></script>
 
 <script src="js/game.js?v=10"></script>
 

@@ -238,7 +238,7 @@ class GameScene extends Phaser.Scene {
                 .on('pointerup', () => this.startSelectedStage(stage));
             return { button, text };
         });
-        const controls = this.add.text(84, 642, '↑ / ↓ or D-pad · Enter / Start / A', {
+        const controls = this.add.text(84, 642, touchMode.matches ? 'Tap a stage to play' : '↑ / ↓ or D-pad · Enter / Start / A', {
             fontFamily: 'Arial', fontSize: '20px', color: '#f4e9de'
         });
         this.titleElements = [art, name, subtitle, heading,
@@ -1123,11 +1123,11 @@ class GameScene extends Phaser.Scene {
         this.arcadeText(112, 24, 'ISAAC', '26px');
         this.healthText = this.arcadeText(350, 46, '100', '20px', '#a3f2b9').setOrigin(1, 0);
         this.healthBar = this.arcadeMeter(112, 51, 190, 18, 0x54df8b, 10);
-        this.arcadeText(112, 77, 'SPECIAL    RB / I', '14px', '#bceaff');
+        this.arcadeText(112, 77, touchMode.matches ? 'SPECIAL' : 'SPECIAL    RB / I', '14px', '#bceaff');
         this.specialBar = this.arcadeMeter(112, 98, 190, 13, 0x5bb8ec, 7).setScale(0, 1);
         this.specialStatus = this.arcadeText(350, 96, '0%', '15px', '#bceaff').setOrigin(1, 0);
         this.gamepadText = this.arcadeText(32, 131,
-            this.controls.pad ? 'CONTROLLER CONNECTED' : 'PRESS ANY CONTROLLER BUTTON',
+            touchMode.matches ? 'DRAG TO THE EDGE TO RUN' : this.controls.pad ? 'CONTROLLER CONNECTED' : 'PRESS ANY CONTROLLER BUTTON',
             '14px', '#96a9c1');
 
         const hintBackground = this.arcadePanel(0, 0, 334, 35, 0xffcb76);
@@ -1138,7 +1138,7 @@ class GameScene extends Phaser.Scene {
 
         const pausePanel = this.arcadePanel(0, 0, 420, 148, 0x54d2d9);
         const pauseLabel = this.arcadeText(210, 20, 'PAUSED', '50px').setOrigin(0.5, 0);
-        const pauseHelp = this.arcadeText(210, 98, 'PRESS START / P TO RESUME', '19px', '#bceaff')
+        const pauseHelp = this.arcadeText(210, 98, touchMode.matches ? 'TAP RESUME' : 'PRESS START / P TO RESUME', '19px', '#bceaff')
             .setOrigin(0.5, 0);
         this.pauseText = this.add.container(center - 210, 284, [pausePanel, pauseLabel, pauseHelp])
             .setScrollFactor(0, 0, true).setDepth(20000).setVisible(false);
@@ -1317,7 +1317,7 @@ class GameScene extends Phaser.Scene {
                 .setOrigin(1, 0);
         });
         this.arcadeText(width / 2, bonusStage ? 447 : this.stage === 2 ? 412 : 377,
-            finalStage ? 'PRESS START / R FOR A NEW GAME' : `PRESS START / R FOR STAGE ${this.stage + 1}`, '18px', '#bfd4e7', 10004)
+            touchMode.matches ? (finalStage ? 'TAP NEW GAME' : 'TAP NEXT') : finalStage ? 'PRESS START / R FOR A NEW GAME' : `PRESS START / R FOR STAGE ${this.stage + 1}`, '18px', '#bfd4e7', 10004)
             .setOrigin(0.5, 0);
     }
 
@@ -1467,6 +1467,20 @@ class GameScene extends Phaser.Scene {
         }
 
         const cleared = this.nextEncounter === 5;
+        touchPanel.hidden = false;
+        const menu = touchPanel.querySelector('[data-action="pause"]');
+        const label = cleared ? (this.stage === this.stageNames.length ? 'New game' : 'Next')
+            : this.isGameOver ? 'Retry' : this.isPaused ? 'Resume' : 'Pause';
+        if (menu.textContent !== label) menu.textContent = label;
+        const hideActions = cleared || this.isGameOver || this.isPaused;
+        stick.hidden = hideActions;
+        document.getElementById('actions').hidden = hideActions;
+        if (hideActions) {
+            this.controls.jumpJustPressed();
+            this.controls.attackJustPressed();
+            this.controls.kickJustPressed();
+            this.controls.specialJustPressed();
+        }
         const menuPressed = this.controls.pauseJustPressed(this.isGameOver || cleared);
         if (cleared) {
             if (this.victoryRemaining > 0) {
@@ -1562,7 +1576,7 @@ class GameScene extends Phaser.Scene {
         this.arcadeText(center, 226, 'GAME OVER', '50px', '#ffb28c', 30001).setOrigin(0.5, 0);
         this.arcadeText(center, 301, `FINAL SCORE    ${String(this.score).padStart(6, '0')}`,
             '25px', '#ffcb76', 30001).setOrigin(0.5, 0);
-        this.arcadeText(center, 352, 'PRESS START / R TO RETRY', '20px', '#bfd4e7', 30001)
+        this.arcadeText(center, 352, touchMode.matches ? 'TAP RETRY' : 'PRESS START / R TO RETRY', '20px', '#bfd4e7', 30001)
             .setOrigin(0.5, 0);
     }
 }

@@ -1,6 +1,67 @@
+const touchMode = matchMedia('(any-pointer: coarse)');
+const touchPanel = document.getElementById('touch');
+const stick = document.getElementById('stick');
+const thumb = stick.querySelector('span');
+const held = new Map();
+const taps = new Set();
+let stickPointer = null;
+let touchX = 0;
+let touchY = 0;
+
+function moveStick(event) {
+    if (event.pointerId !== stickPointer) return;
+    const rect = stick.getBoundingClientRect();
+    const radius = rect.width * 0.28;
+    const x = (event.clientX - rect.left - rect.width / 2) / radius;
+    const y = (event.clientY - rect.top - rect.height / 2) / radius;
+    const distance = Math.hypot(x, y);
+    const scale = Math.max(1, distance);
+    touchX = distance < 0.2 ? 0 : x / scale;
+    touchY = distance < 0.2 ? 0 : y / scale;
+    thumb.style.transform = `translate(${touchX * radius}px, ${touchY * radius}px)`;
+}
+
+stick.onpointerdown = event => {
+    if (stickPointer !== null) return;
+    stickPointer = event.pointerId;
+    stick.setPointerCapture(event.pointerId);
+    moveStick(event);
+};
+stick.onpointermove = moveStick;
+function resetStick() {
+    stickPointer = null;
+    touchX = touchY = 0;
+    thumb.style.transform = '';
+}
+stick.onlostpointercapture = resetStick;
+
+for (const button of touchPanel.querySelectorAll('button')) {
+    button.onpointerdown = event => {
+        button.setPointerCapture(event.pointerId);
+        held.set(event.pointerId, button);
+        button.classList.add('held');
+        taps.add(button.dataset.action);
+    };
+    button.onlostpointercapture = event => {
+        held.delete(event.pointerId);
+        if (![...held.values()].includes(button)) button.classList.remove('held');
+    };
+}
+function resetTouch() {
+    resetStick();
+    for (const button of held.values()) button.classList.remove('held');
+    held.clear();
+    taps.clear();
+}
+window.addEventListener('blur', resetTouch);
+window.addEventListener('resize', resetTouch);
+document.addEventListener('visibilitychange', resetTouch);
+
 class Controls {
     constructor(scene) {
         this.scene = scene;
+        resetTouch();
+        touchPanel.hidden = true;
 
         this.keys = scene.input.keyboard.addKeys({
             up: Phaser.Input.Keyboard.KeyCodes.W,
@@ -48,8 +109,8 @@ class Controls {
     }
 
     getMovement() {
-        let x = 0;
-        let y = 0;
+        let x = touchX;
+        let y = touchY;
 
         if (this.keys.left.isDown || this.keys.arrowLeft.isDown) x -= 1;
         if (this.keys.right.isDown || this.keys.arrowRight.isDown) x += 1;
@@ -85,7 +146,7 @@ class Controls {
     }
 
     isRunning() {
-        const keyboardRun = this.keys.runLeft.isDown || this.keys.runRight.isDown;
+        const keyboardRun = Math.hypot(touchX, touchY) >= 0.98 || this.keys.runLeft.isDown || this.keys.runRight.isDown;
 
         if (!this.pad) return keyboardRun;
 
@@ -96,7 +157,7 @@ class Controls {
     }
 
     attackJustPressed() {
-        const keyboardAttack = Phaser.Input.Keyboard.JustDown(this.keys.attack);
+        const keyboardAttack = taps.delete('attack') || Phaser.Input.Keyboard.JustDown(this.keys.attack);
 
         let gamepadAttack = false;
 
@@ -114,7 +175,7 @@ class Controls {
     }
 
     jumpJustPressed() {
-        const keyboardJump = Phaser.Input.Keyboard.JustDown(this.keys.jump);
+        const keyboardJump = taps.delete('jump') || Phaser.Input.Keyboard.JustDown(this.keys.jump);
         const button = this.pad?.buttons[0];
         const gamepadJump = button?.pressed && !button._isaacWasPressed;
         if (button) button._isaacWasPressed = button.pressed;
@@ -122,7 +183,7 @@ class Controls {
     }
 
     kickJustPressed() {
-        const keyboardKick = Phaser.Input.Keyboard.JustDown(this.keys.kick);
+        const keyboardKick = taps.delete('kick') || Phaser.Input.Keyboard.JustDown(this.keys.kick);
         const button = this.pad?.buttons[3];
         const gamepadKick = button?.pressed && !button._isaacWasPressed;
         if (button) button._isaacWasPressed = button.pressed;
@@ -130,11 +191,11 @@ class Controls {
     }
 
     isBlocking() {
-        return this.keys.block.isDown || Boolean(this.pad?.buttons[4]?.pressed);
+        return touchPanel.querySelector('[data-action="block"]').classList.contains("held") || this.keys.block.isDown || Boolean(this.pad?.buttons[4]?.pressed);
     }
 
     specialJustPressed() {
-        const keyboardSpecial = Phaser.Input.Keyboard.JustDown(this.keys.special);
+        const keyboardSpecial = taps.delete('special') || Phaser.Input.Keyboard.JustDown(this.keys.special);
         const button = this.pad?.buttons[5];
         const gamepadSpecial = button?.pressed && !button._isaacWasPressed;
         if (button) button._isaacWasPressed = button.pressed;
@@ -168,6 +229,6 @@ class Controls {
             button._isaacWasPressed = button.pressed;
         }
 
-        return (isGameOver ? keyboardRestart : keyboardPause) || gamepadPause;
+        return taps.delete('pause') || (isGameOver ? keyboardRestart : keyboardPause) || gamepadPause;
     }
 }
