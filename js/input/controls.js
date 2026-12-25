@@ -1,4 +1,14 @@
-const touchMode = matchMedia('(any-pointer: coarse)');
+const touchMode = {
+    get matches() {
+        return navigator.maxTouchPoints > 0 || matchMedia('(any-pointer: coarse)').matches ||
+            matchMedia('(max-width: 767px), (max-height: 500px) and (hover: none)').matches;
+    }
+};
+function syncTouchLayout() {
+    document.documentElement.classList.toggle('touch-layout', touchMode.matches);
+}
+syncTouchLayout();
+window.addEventListener('resize', syncTouchLayout);
 const touchPanel = document.getElementById('touch');
 const stick = document.getElementById('stick');
 const thumb = stick.querySelector('span');

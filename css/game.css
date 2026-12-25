@@ -56,71 +56,74 @@ body {
 
 #touch { display: none; }
 
-@media (any-pointer: coarse) {
-    body { min-height: 100dvh; }
+@media (any-pointer: coarse), (max-width: 767px), (max-height: 500px) and (hover: none) {
     #help { display: none; }
-    #game-shell { width: min(100%, 177.77dvh); }
-    #game { position: relative; touch-action: none; }
-    #touch {
-        display: block;
-        position: absolute;
-        inset: 0;
-        z-index: 2;
-        pointer-events: none;
-        user-select: none;
-        -webkit-touch-callout: none;
-    }
-    #touch button, #stick, #music-toggle {
-        pointer-events: auto;
-        touch-action: none;
-        background: #101d34bb;
-        border: 2px solid #bceaffaa;
-        color: white;
-        font: bold clamp(10px, 1.4vw, 14px) Arial;
-        text-transform: uppercase;
-        border-radius: 24px;
-        padding: 0 6px;
-        min-height: 40px;
-    }
-    #music-toggle, #touch [data-action="pause"] {
-        position: absolute;
-        top: max(6px, env(safe-area-inset-top));
-        right: max(12px, env(safe-area-inset-right));
-        z-index: 3;
-    }
-    #music-toggle { right: calc(76px + env(safe-area-inset-right)); }
-    #stick, #actions {
-        position: absolute;
-        bottom: max(12px, env(safe-area-inset-bottom));
-    }
-    #stick {
-        left: max(14px, env(safe-area-inset-left));
-        width: clamp(106px, 16vw, 160px);
-        aspect-ratio: 1;
-        border-radius: 50%;
-        padding: 0;
-        display: grid;
-        place-items: center;
-    }
-    #stick span { width: 44%; height: 44%; border-radius: 50%; background: #58dfea; }
-    #actions {
-        right: max(12px, env(safe-area-inset-right));
-        display: grid;
-        grid-template-columns: repeat(3, clamp(60px, 8vw, 84px));
-        gap: 6px;
-        grid-auto-rows: clamp(46px, 7vw, 70px);
-    }
-    #touch [data-action="attack"] { grid-column: span 2; border-color: #ffcb76; }
-    #touch button.held { background: #ffcb76; color: #101d34; }
-    @media (orientation: portrait) {
-        #game-shell { position: relative; padding-bottom: 200px; }
-        #game { position: relative; }
-        #music-toggle { top: calc(100% - 192px); }
-        #touch { bottom: -200px; }
-        #touch [data-action="pause"] { top: calc(100% - 192px); }
-        #actions { gap: 3px; right: 4px; }
-        #stick { left: 4px; }
-    }
+}
+
+
+.touch-layout body { min-height: 100dvh; }
+.touch-layout #help { display: none; }
+.touch-layout #game-shell { width: min(100%, 177.77dvh); }
+.touch-layout #game { position: relative; touch-action: none; }
+.touch-layout #touch {
+    display: block;
+    position: absolute;
+    inset: 0;
+    z-index: 2;
+    pointer-events: none;
+    user-select: none;
+    -webkit-touch-callout: none;
+}
+.touch-layout #touch button, .touch-layout #stick, .touch-layout #music-toggle {
+    pointer-events: auto;
+    touch-action: none;
+    background: #101d34bb;
+    border: 2px solid #bceaffaa;
+    color: white;
+    font: bold clamp(10px, 1.4vw, 14px) Arial;
+    text-transform: uppercase;
+    border-radius: 24px;
+    padding: 0 6px;
+    min-height: 40px;
+}
+.touch-layout #music-toggle, .touch-layout #touch [data-action="pause"] {
+    position: absolute;
+    top: max(6px, env(safe-area-inset-top));
+    right: max(12px, env(safe-area-inset-right));
+    z-index: 3;
+}
+.touch-layout #music-toggle { right: calc(76px + env(safe-area-inset-right)); }
+.touch-layout #stick, .touch-layout #actions {
+    position: absolute;
+    bottom: max(12px, env(safe-area-inset-bottom));
+}
+.touch-layout #stick {
+    left: max(14px, env(safe-area-inset-left));
+    width: clamp(106px, 16vw, 160px);
+    aspect-ratio: 1;
+    border-radius: 50%;
+    padding: 0;
+    display: grid;
+    place-items: center;
+}
+.touch-layout #stick span { width: 44%; height: 44%; border-radius: 50%; background: #58dfea; }
+.touch-layout #actions {
+    right: max(12px, env(safe-area-inset-right));
+    display: grid;
+    grid-template-columns: repeat(3, clamp(60px, 8vw, 84px));
+    gap: 6px;
+    grid-auto-rows: clamp(46px, 7vw, 70px);
+}
+.touch-layout #touch [data-action="attack"] { grid-column: span 2; border-color: #ffcb76; }
+.touch-layout #touch button.held { background: #ffcb76; color: #101d34; }
+@media (orientation: portrait) {
+    .touch-layout #game-shell { position: relative; padding-bottom: 200px; }
+    .touch-layout #game { position: relative; }
+    .touch-layout #music-toggle { top: calc(100% - 192px); }
+    .touch-layout #touch { bottom: -200px; }
+    .touch-layout #touch [data-action="pause"] { top: calc(100% - 192px); }
+    .touch-layout #actions { gap: 3px; right: 4px; }
+    .touch-layout #stick { left: 4px; }
 }
 
 #touch [hidden] { display: none; }
